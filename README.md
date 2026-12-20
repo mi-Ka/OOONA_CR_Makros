@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.8.1
+# OOONA CR-Makros (Aegisub) – 0.9.0
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
@@ -52,15 +52,20 @@ abbrechen), **✕** entfernt eine Taste, **Standard** setzt alles zurück. Gespe
   Die Erweiterung fängt sie vorher ab, OOONAs Funktion ist dann über diese Taste nicht mehr erreichbar.
 - **Rot**: die Taste ist auch in der Grid-Erweiterung belegt; dann reagieren beide. Besser eine andere wählen.
 - Eine Taste, die schon eine andere Aktion der CR-Makros hat, wird abgelehnt.
+- **Suchen** (Feld oben): filtert die Liste nach Funktion oder Taste („dupl“, „Strg+M“, „Alt+6“) und zeigt darunter
+  die passenden Hotkeys von OOONA und der Grid-Erweiterung, nur zum Nachschlagen (geändert werden sie dort). So findet
+  man z. B. OOONAs Taste für „Merge“ oder sieht, ob eine Taste schon belegt ist. Esc leert die Suche.
 - Wirksam, solange eine Aufgabe offen ist; nie in Eingabefeldern; im Untertiteltext nur Tasten mit Strg oder Alt
   und F-Tasten (damit Tippen nie ausgelöst wird). Vorsicht mit **Strg+Alt+Buchstabe**: das ist auf deutschen
   Tastaturen AltGr (z. B. AltGr+Q = @).
 
 ## Bedienung
-- **Makros** → Makro wählen. Zuerst kommt eine Vorschau (alt rot, neu grün); ein Klick auf eine Zeile wählt den
+- Das Menü **Makros** ist in Abschnitte geteilt: Text, Zeilenumbruch, Zeilen und Timing, Fenster, Einstellungen.
+  Kleine Knöpfe nebeneinander (← Wort, Entfernen, ◀ früher …) wirken sofort auf die Auswahl, ohne Vorschau.
+- Makros mit „…“: Zuerst kommt eine Vorschau (alt rot, neu grün); ein Klick auf eine Zeile wählt den
   Untertitel in OOONA aus.
 - **Anwenden (1× Undo)** führt alle Änderungen als eine OOONA-Aktion aus; OOONAs Undo macht sie komplett rückgängig.
-- **Nur ausgewählte Untertitel**: wirkt nur auf die Auswahl (sonst auf alle Untertitel, wie in Aegisub).
+- **Typographie / Ellipse nur auf ausgewählte**: wirkt nur auf die Auswahl (sonst auf alle Untertitel, wie in Aegisub).
 - Formatierung (kursiv, fett, Farbe…) bleibt erhalten.
 
 ## Makros
@@ -139,6 +144,16 @@ werden sie sofort angewendet (ein Schritt für OOONAs Undo, Meldung unten links)
 - **Umbruch nach links:** das letzte Wort der ersten Zeile rückt in die zweite; **nach rechts:** das erste Wort der
   zweiten Zeile rückt in die erste. Nichts passiert, wenn dabei eine Zeile leer würde.
 
+### Dialogstriche
+Setzt „- “ (mit Leerzeichen) vor jede Zeile der ausgewählten Untertitel; „-Text“ wird zu „- Text“. Haben schon alle
+Zeilen „- “, werden die Striche entfernt. OOONAs eigenes „Add dialogue dashes“ (in der Grid-Erweiterung Alt+6) setzt
+den Strich ohne Leerzeichen. Wer dieses Makro auf Alt+6 legen will, nimmt die Taste in der Grid-Erweiterung vorher
+weg, sonst reagieren beide.
+
+### Umbruch entfernen
+Macht die ausgewählten Untertitel einzeilig: die Wörter aller Zeilen mit einem Leerzeichen verbunden, Kursiv bleibt an
+seinen Wörtern, die Position (unten / oben) bleibt.
+
 ### Stottern – aus `M-Make_stutter.lua` 0.1 (Shadet)
 Verdoppelt den ersten Buchstaben der ausgewählten Untertitel mit Bindestrich: „Hallo“ → „H-Hallo“. Korrigiert
 gegenüber dem Original: Es nimmt den ersten Buchstaben, nicht das erste Byte (Umlaute wurden zerstört), und überspringt
@@ -164,6 +179,21 @@ Einstellungen bleiben gespeichert.
   im Dialog (mit der nötigen Dauer). Ohne Haken gilt der eingetragene Wert für alle Zeilen, wie im Original.
 - Korrigiert gegenüber dem Original: Alpha „custom“ endete auf den Start-Tags plus dem End-Alpha; ein Text mit Tags
   nicht am Anfang wurde leer; ein einzelner Buchstabe teilte durch null.
+
+## Zeilen und Timing
+Alle ohne voreingestellte Taste (im Tastenkürzel-Fenster selbst vergeben), ein Schritt für OOONAs Undo.
+- **Duplizieren:** die ausgewählten Untertitel noch einmal, mit denselben Zeiten und allem, was sie haben (ASS-Spalte,
+  Sprecher, FO …); die Kopien werden ausgewählt. Wie Kopieren + Einfügen, ohne die Zwischenablage. Braucht die
+  Grid-Erweiterung.
+- **Zusammenführen:** die ausgewählten Untertitel (mindestens zwei) zu einem, vom ersten Start bis zum letzten Ende,
+  ihre Zeilen untereinander (Kursiv und Font bleiben). Spur, Position, Sprecher, FO und ASS-Spalte kommen vom
+  ersten; hatten die anderen etwas in der ASS-Spalte, sagt es die Meldung. OOONAs eigenes Merge up / Merge down
+  nimmt immer nur den Nachbarn.
+- **Am Videobild auswählen:** wählt den Untertitel, der auf dem gezeigten Videobild läuft (bei mehreren den auf der
+  niedrigsten Spur), und hebt die übrige Auswahl auf.
+- **1 Bild früher / später:** verschiebt Start und Ende der ausgewählten Untertitel um ein Bild; **ab Auswahl** auch
+  alle folgenden. Nichts geschieht, wenn ein Untertitel vor 0 anfinge oder einem nicht verschobenen Untertitel
+  derselben Spur näher als 2 Bilder käme (oder ihn überlappte); die Meldung nennt ihn.
 
 ## Erweiterter Free text
 **Makros → Einstellungen → Erweiterter Free text** (Haken, an als Standard). Klickt man in das Tag-Feld der

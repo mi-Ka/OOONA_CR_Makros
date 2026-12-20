@@ -174,6 +174,16 @@
       run: (subs, only) => linesMacro(subs, only, s => C.shiftBreakLines(s.html, 1)),
     },
     {
+      id: 'dashes', name: 'Dialogstriche', selOnly: true, direct: true,
+      desc: '„- “ vor jede Zeile der ausgewählten Untertitel (mit Leerzeichen; „-Text“ wird zu „- Text“). Haben schon alle Zeilen einen, werden sie entfernt.',
+      run: (subs, only) => linesMacro(subs, only, s => C.dashLines(s.html)),
+    },
+    {
+      id: 'unbreak', name: 'Umbruch entfernen', selOnly: true, direct: true,
+      desc: 'Macht die ausgewählten Untertitel einzeilig (Wörter mit einem Leerzeichen verbunden, Kursiv bleibt).',
+      run: (subs, only) => linesMacro(subs, only, s => C.unbreakLines(s.html)),
+    },
+    {
       id: 'stutter', name: 'Stottern (S-Stottern)', selOnly: true, direct: true,
       desc: 'Verdoppelt den ersten Buchstaben mit Bindestrich („H-Hallo“), auch nach „- “ oder „„“.',
       run: (subs, only) => linesMacro(subs, only, s => C.stutterLines(s.html)),
@@ -303,6 +313,9 @@
 #crx-makros .dlg .bar{display:flex;gap:8px;justify-content:flex-end;margin-top:10px;align-items:center}
 #crx-makros .dlg .bar .msg{flex:1;color:#9aa}
 #crx-makros .dlg .ok{background:#13616b;border-color:#3ec1d3}
+#crx-makros .menu .row{display:flex;gap:4px;align-items:center}
+#crx-makros .menu .row button{flex:1 1 auto;width:auto;text-align:center;white-space:nowrap}
+#crx-makros .menu .row .rl{flex:0 0 74px;color:#aab;font-size:12px}
 #crx-makros .menu .sec{margin:8px 2px 2px;color:#778;font-size:11px;text-transform:uppercase;letter-spacing:.05em}
 #crx-makros .chk{display:none;position:fixed;box-sizing:border-box;width:420px;height:340px;min-width:260px;min-height:160px;resize:both;overflow:hidden;
   flex-direction:column;background:#23272bf2;border:1px solid #4a5056;border-radius:6px;box-shadow:0 4px 20px #000b}
@@ -357,6 +370,10 @@
 #crx-makros .keys .ka{padding:0 7px;font-size:12px}
 #crx-makros .keys .ka.wait{background:#13616b;border-color:#3ec1d3}
 #crx-makros .keys .ka.taken{background:#5c1f1f;border-color:#d9534f}
+#crx-makros .keys .ks{margin:0 0 6px;padding:3px 6px;background:#1b1e21;color:#e8e8e8;border:1px solid #555c63;border-radius:4px;font:inherit}
+#crx-makros .keys tr.ref td{color:#9aa}
+#crx-makros .keys tr.ref .kc{border-style:dashed}
+#crx-makros .keys .none{color:#778;font-style:italic}
 #crx-makros .keys .leg{color:#9aa;font-size:11px;margin-top:6px}
 #crx-makros .keys .leg span{margin-right:12px}
 #crx-makros .toast{position:absolute;bottom:34px;left:0;white-space:nowrap;background:#23272bf2;border:1px solid #4a5056;border-radius:5px;
@@ -406,6 +423,7 @@
 <div class="d">+ klicken, dann die Taste drücken (Esc: abbrechen). Die Tasten wirken, solange eine Aufgabe offen ist; beim Schreiben im
 Untertiteltext nur Tasten mit Strg oder Alt und F-Tasten. Strg+C / Strg+X wirken dort nur, wenn kein Text markiert ist,
 Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
+<input class="ks" type="search" spellcheck="false" placeholder="Suchen: Funktion oder Taste (z. B. merge, Strg+M, Alt+6) – auch in OOONA und der Grid-Erweiterung">
 <div class="tbl"></div>
 <div class="leg"><span style="color:#f3c27a">■ ersetzt eine OOONA-Taste</span><span style="color:#ff8a80">■ auch in der Grid-Erweiterung belegt (beide reagieren)</span></div></div>
 <div class="tw"><h3>Tagworks</h3>
@@ -444,12 +462,26 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
 <div class="nav"><span class="cnt"></span><button class="prev" title="Voriger Fund">▲</button><button class="next" title="Nächster Fund">▼</button>
 <button class="all" title="Alle Funde in OOONA auswählen">Alle auswählen</button></div><div class="rows"></div></div>`;
   const menu = ui.querySelector('.menu'), dlg = ui.querySelector('.dlg');
-  menu.innerHTML = MACROS.map(m => `<button data-m="${m.id}" title="${h(m.desc)}">${h(m.name)}</button>`).join('') +
-    `<label><input type="checkbox" class="only"${prefs.onlySel ? ' checked' : ''}> Nur ausgewählte Untertitel</label>` +
+  const mBtn = id => { const m = MACROS.find(x => x.id === id); return `<button data-m="${m.id}" title="${h(m.desc)}">${h(m.name)}…</button>`; };
+  const mRun = (id, label) => { const m = MACROS.find(x => x.id === id); return `<button data-run="${m.id}" title="${h(m.name)}: ${h(m.desc)}">${label}</button>`; };
+  const aRun = (id, label, title) => `<button data-a="${id}" title="${h(title)}">${label}</button>`;
+  menu.innerHTML = '<div class="sec">Text</div>' + mBtn('typo') + mBtn('ellipsis') + mBtn('stutter') +
+    '<div class="row">' + mRun('dashes', 'Dialogstriche „- “ an / aus') + '</div>' +
+    `<label><input type="checkbox" class="only"${prefs.onlySel ? ' checked' : ''}> Typographie / Ellipse nur auf ausgewählte</label>` +
+    '<div class="sec">Zeilenumbruch (ausgewählte)</div>' +
+    '<div class="row">' + mBtn('linebreak').replace('Automatische Zeilenumbrüche…', 'Automatisch…') +
+    mRun('shiftL', '← Wort') + mRun('shiftR', 'Wort →') + mRun('unbreak', 'Entfernen') + '</div>' +
+    '<div class="sec">Zeilen und Timing</div>' +
+    '<div class="row">' + aRun('line:dup', 'Duplizieren', 'Die ausgewählten Untertitel mit denselben Zeiten noch einmal einfügen') +
+    aRun('line:merge', 'Zusammenführen', 'Die ausgewählten Untertitel zu einem: vom ersten Start bis zum letzten Ende, die Zeilen untereinander') + '</div>' +
+    '<div class="row">' + aRun('line:atVideo', 'Am Videobild auswählen', 'Den Untertitel auswählen, der am Videobild läuft (die übrige Auswahl wird aufgehoben)') + '</div>' +
+    '<div class="row"><span class="rl">1 Bild</span>' + aRun('shift:selBack', '◀ früher', 'Die ausgewählten Untertitel 1 Bild früher') +
+    aRun('shift:selFwd', 'später ▶', 'Die ausgewählten Untertitel 1 Bild später') + '</div>' +
+    '<div class="row"><span class="rl">ab Auswahl</span>' + aRun('shift:restBack', '◀ früher', 'Die ausgewählten und alle folgenden Untertitel 1 Bild früher') +
+    aRun('shift:restFwd', 'später ▶', 'Die ausgewählten und alle folgenden Untertitel 1 Bild später') + '</div>' +
+    '<div class="sec">Fenster</div>' +
     '<button data-s="1" title="Den ausgewählten Untertiteln einen Style der CR-DE-Vorlage geben (Farbe, Position, Kursiv)">Set Styles…</button>' +
-    '<div class="sec">Prüfen</div>' +
     '<button data-p="long" title="Einzeilige Untertitel mit vielen Zeichen auflisten (ändert das Projekt nicht)">Lange einzeilige Zeilen</button>' +
-    '<div class="sec">Typeset</div>' +
     '<button data-tw="1" title="\\t-Übergänge (Einblenden, Ausblenden, Buchstabe für Buchstabe); das Ergebnis kommt als Free text in die ASS-Spalte">Tagworks…</button>' +
     '<div class="sec">Einstellungen</div>' +
     '<button data-keys="1" title="Makros, Styles und Kopieren / Einfügen auf eigene Tasten legen">Tastenkürzel…</button>' +
@@ -513,6 +545,10 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
   menu.addEventListener('click', e => {
     const b = e.target.closest('[data-m]');
     if (b) openDialog(MACROS.find(m => m.id === b.dataset.m));
+    const br = e.target.closest('[data-run]');
+    if (br) { ui.classList.remove('open'); runDirect(MACROS.find(m => m.id === br.dataset.run)); }
+    const ba = e.target.closest('[data-a]');
+    if (ba) { ui.classList.remove('open'); actionById.get(ba.dataset.a).run(); }
     if (e.target.closest('[data-p="long"]')) { ui.classList.remove('open'); openCheck(); }
     if (e.target.closest('[data-s]')) { ui.classList.remove('open'); openStyles(); }
     if (e.target.closest('[data-keys]')) { ui.classList.remove('open'); openKeys(); }
@@ -867,14 +903,22 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
       const first = Math.min(...plan.items.map(it => it.sf));
       plan.items = C.shiftItems(plan.items, f - mediaShift(c.props.project, plan, fps) - first, fps, core.assRebase);
     }
+    applyPlan(c, src, mode);
+  }
+  // the plan of the grid's Import ASS added to the project; the new subtitles selected. One Undo.
+  function applyPlan(c, src, mode) {
+    const { core, plan } = src;
     ensureWorkMode();
     const before = new Set(arr(c.props.project.getIn(['subtitles', 'paragraphs'])).map(p => String(val(p, 'id'))));
     let res;
     try { res = core.impApply(plan, 'add', 'all'); } catch (e) { console.warn('[cr-makros] paste', e); res = { error: e.message || String(e) }; }
-    if (!res || res.error) return toast('Einfügen fehlgeschlagen: ' + ((res && res.error) || '?'), true);
+    if (!res || res.error) return toast((mode === 'dup' ? 'Duplizieren' : 'Einfügen') + ' fehlgeschlagen: ' + ((res && res.error) || '?'), true);
     const over = res.overlaps && res.overlaps.length;
-    toast(`${res.count} Untertitel eingefügt${mode === 'video' ? ' (am Videobild)' : ''} (1× Undo).` +
-      (over ? ' Achtung: Überschneidungen auf Spur 1.' : ''), !!over);
+    if (mode === 'dup') toast(`${res.count} Untertitel dupliziert, gleiche Zeiten (1× Undo).`);
+    else {
+      toast(`${res.count} Untertitel eingefügt${mode === 'video' ? ' (am Videobild)' : ''} (1× Undo).` +
+        (over ? ' Achtung: Überschneidungen auf Spur 1.' : ''), !!over);
+    }
     // the new ones selected, as Aegisub does
     setTimeout(() => {
       const t = table();
@@ -1133,6 +1177,115 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     else if (e.key === 'Enter' && e.target.tagName !== 'SELECT') { e.preventDefault(); if (!tw.querySelector('.ok').disabled) runTagworks(); }
   });
 
+  function macroAction(id) {
+    const m = MACROS.find(x => x.id === id);
+    return { id: 'macro:' + m.id, label: m.name + (m.direct ? '' : '…'), keys: [], run: () => (m.direct ? runDirect(m) : openDialog(m)) };
+  }
+
+  // ---------- lines and timing ----------
+  // Duplicate: the selected subtitles once more, same times, with all they hold (the copy without the clipboard:
+  // the grid's Export ASS with its src lines, then its Import ASS). The copies are selected. One Undo.
+  function duplicateLines() {
+    const c = table();
+    if (!c) return toast('Die Untertitelliste von OOONA wurde nicht gefunden.', true);
+    let r;
+    try { r = copyText(c); } catch (e) { r = { error: 'Duplizieren fehlgeschlagen: ' + (e.message || e) }; }
+    if (r.error) return toast(r.error, true);
+    const core = gridCore(), fps = core.state && core.state.rules && core.state.rules.fps;
+    if (!fps) return toast('Die Bildrate des Projekts ist (noch) nicht bekannt.', true);
+    const plan = core.impPlan(r.full, fps, false);
+    if (!plan.items.length) return toast('Nichts zu duplizieren.', true);
+    applyPlan(c, { core, plan, fps }, 'dup');
+  }
+  // Merge (Aegisub's Join): the selected subtitles as one, from the first start to the last end; their lines one under
+  // the other (each keeps its font and italics), the first one's track, position, speaker, tags and ASS column. The
+  // others are taken out, the list numbered again. One Undo.
+  function mergeLines() {
+    const c = table();
+    if (!c) return toast('Die Untertitelliste von OOONA wurde nicht gefunden.', true);
+    const parts = selectedParas(c).sort((a, b) => (Number(val(a, 'start')) || 0) - (Number(val(b, 'start')) || 0) || val(a, 'index') - val(b, 'index'));
+    if (parts.length < 2) return toast('Zum Zusammenführen mindestens zwei Untertitel auswählen.', true);
+    const rows = [];
+    for (const p of parts) {
+      for (const l of arr(val(p, 'lines')).slice().sort((a, b) => (Number(val(a, 'index')) || 0) - (Number(val(b, 'index')) || 0))) {
+        const text = String(val(l, 'text') || '');
+        if (text.replace(/<[^>]*>/g, '').trim()) rows.push({ text, align: val(l, 'align'), font: val(l, 'font'), index: 1 });
+      }
+    }
+    if (rows.length > 11) return toast(`Nicht zusammengeführt: es wären ${rows.length} Zeilen (OOONA hat 11).`, true);
+    const base = parts[0];
+    const key = assKeyOf(c.props.project);
+    const lost = parts.slice(1).some(p => key && String(val(val(p, 'fields'), key) || '').trim());
+    let m = base.set('lines', linesFrom(base, rows.length ? rows : [{ text: '', index: 1 }]));
+    const lines = val(m, 'lines');
+    const first = C.rowsFor(String(val(m, 'vAlign') || 'Bottom'), Number(val(m, 'startLine')) || 0, lines.size);
+    m = m.set('startLine', first).set('lines', lines.map((l, i) => l.set('index', first + i)));
+    const st = Math.min(...parts.map(p => Number(val(p, 'start')) || 0)), en = Math.max(...parts.map(p => Number(val(p, 'end')) || 0));
+    m = m.set('start', st).set('end', en).set('duration', Math.round((en - st) * 1e6) / 1e6).set('lastUpdateTime', new Date().toISOString());
+    const drop = new Set(parts.slice(1).map(p => String(val(p, 'id'))));
+    const baseId = String(val(base, 'id'));
+    ensureWorkMode();
+    const list = c.props.project.getIn(['subtitles', 'paragraphs']);
+    const kept = arr(list).filter(p => !drop.has(String(val(p, 'id')))).map(p => (String(val(p, 'id')) === baseId ? m : p))
+      .map((p, i) => (val(p, 'index') === i + 1 ? p : p.set('index', i + 1)));
+    const a = document.activeElement;
+    if (a && a !== document.body && !ui.contains(a)) a.blur();
+    c.props.fire('ACTIONS/SET_PARAGRAPHS', {}, undefined, { paragraphs: list.clear().push(...kept) });
+    const at = kept.findIndex(p => String(val(p, 'id')) === baseId) + 1;
+    setTimeout(() => select(at), 50);
+    toast(`${parts.length} Untertitel zusammengeführt (1× Undo).` + (lost ? ' ASS-Spalte nur vom ersten übernommen.' : ''), lost);
+  }
+  // Select the subtitle on the frame the video shows (track 1 first), the rest of the selection dropped
+  function selectAtVideo() {
+    const c = table();
+    if (!c) return toast('Die Untertitelliste von OOONA wurde nicht gefunden.', true);
+    const fps = projectFps(c.props.project);
+    const f = videoFrameNow(fps);
+    if (f === null) return toast('Kein Video gefunden.', true);
+    const on = arr(c.props.project.getIn(['subtitles', 'paragraphs'])).map(p => info(p, fps)).filter(s => s.sf <= f && f < s.ef)
+      .sort((a, b) => a.track - b.track || a.index - b.index);
+    if (!on.length) return toast('Am Videobild läuft kein Untertitel.', true);
+    select(on[0].index);
+  }
+  // 1 frame earlier (d = -1) or later (1): the selected subtitles, or (rest) the selected and all after the first of
+  // them. Refused when one would start before 0, or come closer than 2 frames to (or over) a subtitle of its track that
+  // does not move (a gap already under 2 frames may stay, not shrink).
+  function shiftFrames(d, rest) {
+    const c = table();
+    if (!c) return toast('Die Untertitelliste von OOONA wurde nicht gefunden.', true);
+    const fps = projectFps(c.props.project), fx = Math.round(fps * 1000) / 1000;
+    const sel = selected(c.props);
+    const subs = arr(c.props.project.getIn(['subtitles', 'paragraphs'])).map(p => info(p, fps));
+    const chosen = subs.filter(s => sel.has(s.index));
+    if (!chosen.length) return toast('Keine Untertitel ausgewählt.', true);
+    const from = Math.min(...chosen.map(s => s.index));
+    const moving = new Set((rest ? subs.filter(s => s.index >= from) : chosen).map(s => s.index));
+    const what = rest ? 'Auswahl und folgende' : 'Auswahl';
+    for (const s of subs) {
+      if (!moving.has(s.index)) continue;
+      if (s.sf + d < 0) return toast(`Nicht verschoben: #${s.index} finge vor 0 an.`, true);
+      for (const q of subs) {
+        if (moving.has(q.index) || q.track !== s.track) continue;
+        const gap0 = d < 0 ? s.sf - q.ef : q.sf - s.ef;          // the gap on the side it moves to
+        if (d < 0 ? q.sf >= s.sf : q.sf <= s.sf) continue;      // q is not on that side
+        const gap1 = gap0 - 1;
+        if (gap0 >= 0 && gap1 < Math.min(2, gap0)) return toast(`Nicht verschoben: #${s.index} käme #${q.index} zu nah (unter 2 Bildern Lücke).`, true);
+        if (gap0 >= 0 && gap1 < 0) return toast(`Nicht verschoben: #${s.index} würde #${q.index} überlappen.`, true);
+      }
+    }
+    ensureWorkMode();
+    const t = sec => Math.round(sec * 1e6) / 1e6, dt = d / fx, now = new Date().toISOString();
+    const next = c.props.project.getIn(['subtitles', 'paragraphs']).map(p => {
+      if (!moving.has(val(p, 'index'))) return p;
+      const st = t((Number(val(p, 'start')) || 0) + dt), en = t((Number(val(p, 'end')) || 0) + dt);
+      return p.set('start', st).set('end', en).set('duration', t(en - st)).set('lastUpdateTime', now);
+    });
+    const a = document.activeElement;
+    if (a && a !== document.body && !ui.contains(a)) a.blur();
+    c.props.fire('ACTIONS/SET_PARAGRAPHS', {}, undefined, { paragraphs: next });
+    toast(`${what}: ${moving.size} Untertitel 1 Bild ${d < 0 ? 'früher' : 'später'} (1× Undo).`);
+  }
+
   // a macro by its key: applied to the selected subtitles at once (one Undo step), without the preview
   function runDirect(m) {
     const r = compute(m, true);
@@ -1151,10 +1304,21 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     { id: 'paste', label: 'Einfügen (mit den kopierten Zeiten)', keys: ['Ctrl+v'], paste: 'paste' },
     { id: 'pasteOver', label: 'Einfügen und überschreiben…', keys: ['Ctrl+Shift+v'], paste: 'over' },
     { id: 'pasteVideo', label: 'Einfügen am Videobild', keys: ['Ctrl+Shift+f'], paste: 'video' },
+    { id: 'line:dup', label: 'Duplizieren', keys: [], run: duplicateLines },
+    { id: 'line:merge', label: 'Zusammenführen (ausgewählte zu einem)', keys: [], run: mergeLines },
+    { sec: 'Text' },
+    ...['typo', 'ellipsis', 'stutter', 'dashes'].map(macroAction),
+    { sec: 'Zeilenumbruch (ausgewählte)' },
+    ...['linebreak', 'shiftL', 'shiftR', 'unbreak'].map(macroAction),
+    { sec: 'Timing und Auswahl' },
+    { id: 'line:atVideo', label: 'Untertitel am Videobild auswählen', keys: [], run: selectAtVideo },
+    { id: 'shift:selBack', label: 'Auswahl 1 Bild früher', keys: [], run: () => shiftFrames(-1, false) },
+    { id: 'shift:selFwd', label: 'Auswahl 1 Bild später', keys: [], run: () => shiftFrames(1, false) },
+    { id: 'shift:restBack', label: 'Auswahl und alle folgenden 1 Bild früher', keys: [], run: () => shiftFrames(-1, true) },
+    { id: 'shift:restFwd', label: 'Auswahl und alle folgenden 1 Bild später', keys: [], run: () => shiftFrames(1, true) },
     { sec: 'Styles (auf die ausgewählten Untertitel)' },
     ...C.STYLES.map(st => ({ id: 'style:' + st.name, label: st.name, keys: [], run: () => { const r = applyStyle(st); toast(r.msg, r.bad); } })),
-    { sec: 'Makros und Fenster' },
-    ...MACROS.map(m => ({ id: 'macro:' + m.id, label: m.name + (m.direct ? '' : '…'), keys: [], run: () => (m.direct ? runDirect(m) : openDialog(m)) })),
+    { sec: 'Typeset und Fenster' },
     { id: 'macro:tagworks', label: 'Tagworks…', keys: [], run: openTagworks },
     { id: 'panel:styles', label: 'Set Styles öffnen / schließen', keys: [], run: () => (sty.classList.contains('on') ? sty.classList.remove('on') : openStyles()) },
     { id: 'panel:long', label: 'Lange einzeilige Zeilen öffnen / schließen', keys: [], run: () => (chk.classList.contains('on') ? closeCheck() : openCheck()) },
@@ -1187,6 +1351,33 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     }
     return out;
   }
+  // OOONA's hotkey list as it is (to look up, bound or not): [{ label, combos }]
+  function ooonaList() {
+    let list = null;
+    try { list = store().getState().getIn(['AppProject', 'Configuration', 'configuration', 'hotkeys']); } catch (e) { /* */ }
+    return arr(list).map(x => {
+      const combo = val(x, 'hotkey') && C.ooonaCombo(String(val(x, 'hotkey')));
+      return { label: String(val(x, 'description') || val(x, 'key') || ''), combos: combo ? [combo] : [] };
+    }).filter(x => x.label);
+  }
+  // the grid's keys by action: [{ label, combos }]
+  function gridList() {
+    if (!window.__crGrid) return [];
+    let own = null;
+    try { own = (JSON.parse(localStorage.getItem('crGrid.prefs')) || {}).keys; } catch (e) { own = null; }
+    return C.GRID_KEYS.map(([id, label, keys]) => ({ label, combos: own && Array.isArray(own[id]) ? own[id] : keys }));
+  }
+  // the search: words of a label, or a key as typed ("strg+m", "Alt+6", "ctrl+shift+v")
+  const ksNorm = t => String(t || '').toLowerCase().replace(/\s+/g, '').replace(/strg/g, 'ctrl').replace(/umschalt/g, 'shift')
+    .replace(/digit|numpad|key/g, '');
+  function ksMatch(q, label, combos) {
+    if (!q) return true;
+    const words = String(q).toLowerCase().split(/\s+/).filter(Boolean);
+    const text = String(label).toLowerCase();
+    if (words.every(w => text.includes(w))) return true;
+    const k = ksNorm(q);
+    return !!k && combos.some(c => ksNorm(c) === k || ksNorm(C.keyLabel(c)) === k);
+  }
   function gridKeys() {
     if (!window.__crGrid) return new Map();
     let own = null;
@@ -1195,9 +1386,30 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
   }
 
   let capture = null, taken = null;   // the action waiting for its key; a key refused (another action holds it)
+  const keySearch = keysEl.querySelector('.ks');
+  keySearch.addEventListener('input', () => renderKeys());
+  keySearch.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { keySearch.value = ''; renderKeys(); } });
   function renderKeys() {
-    const oo = ooonaKeys(), gr = gridKeys();
-    keysTbl.innerHTML = '<table>' + ACTIONS.map(a => {
+    const oo = ooonaKeys(), gr = gridKeys(), q = keySearch.value.trim();
+    // with a search: only the matching actions, their sections kept
+    const shown = [];
+    let sec = null;
+    for (const a of ACTIONS) {
+      if (a.sec) { sec = a; continue; }
+      if (!ksMatch(q, a.label, actionKeys(a.id))) continue;
+      if (sec) { shown.push(sec); sec = null; }
+      shown.push(a);
+    }
+    const ref = (title, list) => {
+      const hits = list.filter(x => ksMatch(q, x.label, x.combos));
+      if (!hits.length) return '';
+      return `<tr class="sec"><td colspan="2">${h(title)}</td></tr>` + hits.map(x => `<tr class="ref"><td class="l">${h(x.label)}</td><td>` +
+        (x.combos.length ? x.combos.map(k => `<span class="kc">${h(C.keyLabel(k))}</span>`).join('') : '<span class="none">keine Taste</span>') + '</td></tr>').join('');
+    };
+    const refs = q ? ref('In OOONA (nur zum Nachschlagen; ändern in OOONAs Settings → Hotkeys)', ooonaList()) +
+      ref('In der Grid-Erweiterung (nur zum Nachschlagen; ändern in ihren Einstellungen)', gridList()) : '';
+    if (q && !shown.length && !refs) { keysTbl.innerHTML = '<div class="none" style="padding:8px">Nichts gefunden.</div>'; return; }
+    keysTbl.innerHTML = '<table>' + shown.map(a => {
       if (a.sec) return `<tr class="sec"><td colspan="2">${h(a.sec)}</td></tr>`;
       const chips = actionKeys(a.id).map(k => {
         const o = oo.get(k), g = gr.get(k);
@@ -1207,7 +1419,7 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
       const wait = capture === a.id, refused = wait && taken;
       const label = refused ? `${C.keyLabel(taken.combo)} hat schon: ${actionById.get(taken.owner).label}` : wait ? 'Taste drücken…' : '+';
       return `<tr data-a="${h(a.id)}"><td class="l">${h(a.label)}</td><td>${chips}<button class="ka${wait ? ' wait' : ''}${refused ? ' taken' : ''}">${h(label)}</button></td></tr>`;
-    }).join('') + '</table>';
+    }).join('') + refs + '</table>';
     const w = keysTbl.querySelector('.ka.wait');
     if (w) w.focus({ preventScroll: true });
   }

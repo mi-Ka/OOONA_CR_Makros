@@ -618,6 +618,37 @@
     const out = [htmlOf(lineOfWords(a)), htmlOf(lineOfWords(b)), ...lines.slice(2).map(htmlOf)];
     return sameLines(out, lineHtmls) ? null : out;
   }
+  // Dialogue dashes "- " before each line (OOONA's own Add dialogue dashes puts "-" without the space). A dash without
+  // its space ("-Text") gets one; when every line already has "- ", they are taken away (a toggle). null: unchanged
+  function dashLines(lineHtmls) {
+    const lines = runsOf(lineHtmls);
+    const startOf = l => { let k = 0; while (k < l.length && /\s/.test(l[k].ch)) k++; return k; };
+    const used = lines.filter(l => startOf(l) < l.length);
+    if (!used.length) return null;
+    const hasDash = l => { const k = startOf(l); return /^[-–—]$/.test(l[k].ch) && k + 1 < l.length && l[k + 1].ch === ' '; };
+    const remove = used.every(hasDash);
+    for (const l of used) {
+      const k = startOf(l);
+      if (remove) { l.splice(0, k + 2); continue; }
+      if (/^[-–—]$/.test(l[k].ch)) {
+        if (!(k + 1 < l.length && /\s/.test(l[k + 1].ch))) l.splice(k + 1, 0, { ch: ' ', fmt: l[k].fmt });
+        l.splice(0, k);
+        continue;
+      }
+      l.splice(0, k, { ch: '-', fmt: l[k].fmt }, { ch: ' ', fmt: l[k].fmt });
+    }
+    const out = lines.map(htmlOf);
+    return out.every((x, i) => x === lineHtmls[i]) ? null : out;
+  }
+  // Remove line break: the subtitle on one line (its words joined by one space, formatting kept). null: unchanged
+  function unbreakLines(lineHtmls) {
+    const lines = runsOf(lineHtmls);
+    if (lines.length < 2) return null;
+    const words = [];
+    for (const l of lines) words.push(...wordsOfLine(l));
+    if (!words.length) return null;
+    return [htmlOf(lineOfWords(words))];
+  }
   // Shadet/Make S-Stutter (M-Make_stutter.lua 0.1): the first letter, a hyphen, then the text ("H-Hallo"). Fixed: the
   // first letter, not the first byte (Ä, Ü…) nor a dialogue dash, quote or space before it ("- H-Hallo", "„H-Hallo").
   function stutterLines(lineHtmls) {
@@ -742,7 +773,7 @@
     return out;
   }
 
-  const api = { typoFree, assHighlight, autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
+  const api = { dashLines, unbreakLines, typoFree, assHighlight, autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
     shiftItems, rowsFor, typoAss, typoString, typoLines, endsIncomplete, ellipsisLines, longSingle, plainOf, encode, decode,
     STYLES, assColor, lineItalic, setLineItalic, isTop, SCREEN_LINES, splitAssColumn, joinAssColumn, assSetStyle };
   root.CRMakrosCore = api;
