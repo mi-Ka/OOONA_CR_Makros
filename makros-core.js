@@ -147,6 +147,19 @@
     return typoString(String(text).replace(/\\N/g, LB_LINE)).replace(/\uE8FE/g, '\\N');
   }
 
+  // a free ASS line (the grid's Free text): the same rules on its text, its {tags} untouched (each block stands as one
+  // marker, punctuation as for Lua's %p), \N as a line break. The new line, or null when nothing changes
+  function typoFree(line) {
+    const blocks = [];
+    const str = String(line || '').replace(/\{[^}]*\}/g, b => {
+      if (MARK0 + blocks.length > MARK_MAX) throw new Error('too many blocks');
+      blocks.push(b);
+      return String.fromCharCode(MARK0 + blocks.length - 1);
+    }).replace(/\\N/g, LB_LINE);
+    const out = typoString(str).replace(/\uE8FE/g, '\\N').replace(/[\uE000-\uE7FF]/g, m => blocks[m.charCodeAt(0) - MARK0]);
+    return out === line ? null : out;
+  }
+
   // a subtitle's lines (HTML) -> the changed lines (HTML or null = unchanged), or null when nothing changes
   function typoLines(lineHtmls) {
     const enc = encode(lineHtmls);
@@ -729,7 +742,7 @@
     return out;
   }
 
-  const api = { assHighlight, autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
+  const api = { typoFree, assHighlight, autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
     shiftItems, rowsFor, typoAss, typoString, typoLines, endsIncomplete, ellipsisLines, longSingle, plainOf, encode, decode,
     STYLES, assColor, lineItalic, setLineItalic, isTop, SCREEN_LINES, splitAssColumn, joinAssColumn, assSetStyle };
   root.CRMakrosCore = api;

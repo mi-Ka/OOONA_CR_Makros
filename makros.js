@@ -117,9 +117,12 @@
         const out = [];
         for (const s of subs) {
           if (only && !only.has(s.index)) continue;
-          let lines;
-          try { lines = C.typoLines(s.html); } catch (e) { out.push({ index: s.index, before: s.plain, error: true }); continue; }
-          if (lines) out.push({ index: s.index, id: s.id, before: s.plain, lines, after: C.plainOf(s.html.map((h, k) => lines[k] ?? h)) });
+          let lines, free;
+          try { lines = C.typoLines(s.html); free = typoFreeChange(s.p, lines); } catch (e) { out.push({ index: s.index, before: s.plain, error: true }); continue; }
+          if (lines || free) {
+            out.push(Object.assign({ index: s.index, id: s.id, before: s.plain, lines,
+              after: lines ? C.plainOf(s.html.map((h, k) => lines[k] ?? h)) : s.plain }, free));
+          }
         }
         return out;
       },
@@ -204,6 +207,24 @@
     return (measureCache = { tpl, measure, resX });
   }
 
+  // Typographie on a subtitle's Free text (the grid's free line in the ASS column): { col, freeBefore, freeAfter } or
+  // null. A free line that matched OOONA's text keeps matching it (the fingerprint of the corrected text); one already
+  // out of date stays shown so
+  function typoFreeChange(p, lines) {
+    const key = assKeyOf(table().props.project);
+    const raw = key ? String(val(val(p, 'fields'), key) || '') : '';
+    if (!raw) return null;
+    const col = C.splitAssColumn(raw);
+    if (!isFreeMain(col.main)) return null;
+    const main = C.typoFree(col.main);
+    const oldFp = fingerprint(val(p, 'lines'));
+    const newFp = lines ? fingerprint(val(withLines(p, lines), 'lines')) : oldFp;
+    const fp = col.fp && col.fp === oldFp ? newFp : col.fp;
+    if (main == null && fp === col.fp) return null;
+    return { col: C.joinAssColumn(Object.assign({}, col, { main: main == null ? col.main : main, fp })), colKey: key,
+      freeBefore: col.main, freeAfter: main == null ? null : main };
+  }
+
   function compute(macro, onlySel) {
     const c = table();
     if (!c) return { error: 'Die Untertitelliste von OOONA wurde nicht gefunden (Tabellen-Panel ausgeblendet?).' };
@@ -217,14 +238,19 @@
     const c = table();
     if (!c) return 0;
     ensureWorkMode();
-    const want = new Map(changes.filter(x => x.lines).map(x => [x.id, x]));
+    const want = new Map(changes.filter(x => x.lines || x.col != null).map(x => [x.id, x]));
     const now = new Date().toISOString();
     let n = 0;
     const next = c.props.project.getIn(['subtitles', 'paragraphs']).map(p => {
       const x = want.get(String(val(p, 'id') || ''));
       if (!x) return p;
       n++;
-      return setLineTexts(p, x.lines).set('lastUpdateTime', now);
+      if (x.lines) p = setLineTexts(p, x.lines);
+      if (x.col != null) {
+        const fields = val(p, 'fields');
+        p = fields ? p.set('fields', fields.set(x.colKey, x.col)) : p.set('fields', p.toMap().clear().set(x.colKey, x.col));
+      }
+      return p.set('lastUpdateTime', now);
     });
     if (!n) return 0;
     const a = document.activeElement;
@@ -361,6 +387,8 @@
 #crx-makros .tw .prev .n{color:#9aa;font-family:"Segoe UI",sans-serif}
 #crx-makros .tw .prev .new{color:#9d9;margin-bottom:4px}
 #crx-makros .ass,#crx-xfree .hl{color:#e8e8e8}
+#crx-makros .dlg .fl{color:#9aa;font-size:11px;margin-top:3px}
+#crx-makros .dlg .ass{font:12px Consolas,monospace;word-break:break-all}
 #crx-makros .ass .ab,#crx-xfree .ab{color:#ff6ec7}
 #crx-makros .ass .at,#crx-xfree .at{color:#7fd7ff;font-weight:bold}
 #crx-makros .ass .av,#crx-xfree .av{color:#b5e08c}
@@ -453,13 +481,15 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     if (!macro) return;
     const r = compute(macro, only.checked);
     const ok = dlg.querySelector('.ok'), msg = dlg.querySelector('.msg'), list = dlg.querySelector('.list');
-    pending = r.changes ? r.changes.filter(x => x.lines) : null;
+    pending = r.changes ? r.changes.filter(x => x.lines || x.col != null) : null;
     const bad = r.changes ? r.changes.filter(x => x.error) : [];
     if (r.error) { list.innerHTML = ''; msg.textContent = r.error; ok.disabled = true; }
     else {
       list.innerHTML = '<table>' + r.changes.map(x => `<tr data-i="${x.index}"><td class="n">${x.index}</td><td>` +
         (x.error ? '<span class="old">Übersprungen (Formatierung nicht lesbar): </span>' + show(x.before)
-          : `<div class="old">${show(x.before)}</div><div class="new">${show(x.after)}</div>`) + '</td></tr>').join('') + '</table>';
+          : (x.lines ? `<div class="old">${show(x.before)}</div><div class="new">${show(x.after)}</div>` : '') +
+            (x.freeAfter != null ? `<div class="fl">Free text</div><div class="old ass">${C.assHighlight(x.freeBefore)}</div><div class="new ass">${C.assHighlight(x.freeAfter)}</div>`
+              : x.col != null ? '<div class="fl">Free text bleibt aktuell (Fingerabdruck erneuert)</div>' : '')) + '</td></tr>').join('') + '</table>';
       msg.textContent = pending.length ? `${pending.length} Untertitel werden geändert.` + (bad.length ? ` ${bad.length} übersprungen.` : '')
         : 'Nichts zu ändern.';
       ok.disabled = !pending.length;
@@ -1107,7 +1137,7 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
   function runDirect(m) {
     const r = compute(m, true);
     if (r.error) { toast(r.error, true); return; }
-    const ch = r.changes.filter(x => x.lines), bad = r.changes.length - ch.length;
+    const ch = r.changes.filter(x => x.lines || x.col != null), bad = r.changes.length - ch.length;
     const n = ch.length ? apply(ch) : 0;
     toast(`${m.name}: ${n ? n + ' Untertitel geändert' : 'nichts zu ändern'}` + (bad ? `, ${bad} übersprungen` : '') + '.', !n);
   }

@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.8.0
+# OOONA CR-Makros (Aegisub) – 0.8.1
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
@@ -74,6 +74,10 @@ Korrigiert gegenüber dem Original: Ketten werden ganz behandelt. `a,b,c` wird z
 Anführungszeichen: Ob ein Zeichen öffnet oder schließt, entscheidet, was davor und danach steht (Leerzeichen bzw.
 Zeilenanfang davor = öffnend; Leerzeichen, Zeilenende oder Satzzeichen danach = schließend), nicht mehr nur das Abzählen. So wird
 auch `„Test"` zu `„Test“`, `“Test”` zu `„Test“`, und ein Zitat über zwei Untertitel bekommt hinten `“` statt `„`, auch vor einem Satzzeichen (`Zeilen", sagte er` → `Zeilen“, sagte er`).
+**Free text:** Hat ein Untertitel einen Free text der Grid-Erweiterung, wird dessen Text mit denselben Regeln
+korrigiert; die Tags in `{…}` bleiben unberührt, `\N` gilt als Zeilenumbruch. Passte der Free text vorher zu OOONAs
+Text, bekommt er den Fingerabdruck des korrigierten Textes und bleibt aktuell; war er schon veraltet, bleibt er so
+markiert. Die Vorschau zeigt die Änderung am Free text unter der am OOONA-Text.
 Nicht übernommen: die Warnung „Style benutzt Trebuchet“ (OOONA hat keine ASS-Styles).
 
 ### Ellipse bei Lücke – aus `Micha_ellipse.lua` 1.2
