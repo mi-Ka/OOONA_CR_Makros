@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.9.1
+# OOONA CR-Makros (Aegisub) – 0.9.2
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.

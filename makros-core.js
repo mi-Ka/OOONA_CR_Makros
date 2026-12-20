@@ -681,13 +681,14 @@
     const block = b => {
       if (!b.includes('\\')) { span('an', b); return; }
       // tag names as libass reads them (the longest first); what follows is the value (\fnVerdana bold: "Verdana bold")
-      const re = /(\\)(\d?(?:xbord|ybord|xshad|yshad|iclip|alpha|blur|bord|shad|clip|fade|fscx|fscy|fsp|fax|fay|frx|fry|frz|move|pos|org|fad|pbo|an|be|fn|fs|fr|fe|kf|ko|[KkqrpbiusactN]))|([(),])|(&H[0-9A-Fa-f]*&?|-?\d+(?:\.\d+)?)|([^\\(),&\d-]+|[&\d-])/g;
+      const re = /(\\)(\d?(?:xbord|ybord|xshad|yshad|iclip|alpha|blur|bord|shad|clip|fade|fscx|fscy|fsp|fax|fay|frx|fry|frz|move|pos|org|fad|pbo|an|be|fn|fs|fr|fe|kf|ko|[KkqrpbiusactN]))|(\\)|([(),])|(&H[0-9A-Fa-f]*&?|-?\d+(?:\.\d+)?)|([^\\(),&\d-]+|[&\d-])/g;
       let m;
       while ((m = re.exec(b))) {
         if (m[1]) { span('ab', '\\'); span('at', m[2]); }
-        else if (m[3]) span('ab', m[3]);
-        else if (m[4]) span('av', m[4]);
-        else span('ax', m[5]);
+        else if (m[3]) span('ab', '\\');   // a backslash without a known tag yet (being typed: "\", "\f")
+        else if (m[4]) span('ab', m[4]);
+        else if (m[5]) span('av', m[5]);
+        else span('ax', m[6]);
       }
     };
     const s = String(line || '');
