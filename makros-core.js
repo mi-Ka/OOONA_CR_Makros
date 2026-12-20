@@ -628,6 +628,39 @@
       scaleX: (Number(f[11]) || 100) / 100, spacing: Number(f[13]) || 0 };
   }
 
+  // ---------- an ASS line as coloured HTML (as Aegisub's edit box: tags, their values, \N \h, notes, text) ----------
+  // classes: ab = braces, backslash, ( , ); at = tag name; av = number or &H…&; ax = other tag text; an = a note
+  // ({text without a backslash}); ae = \N \n \h; text unmarked
+  function assHighlight(line) {
+    const out = [];
+    const span = (cls, t) => out.push(cls ? `<span class="${cls}">${esc(t)}</span>` : esc(t));
+    const block = b => {
+      if (!b.includes('\\')) { span('an', b); return; }
+      // tag names as libass reads them (the longest first); what follows is the value (\fnVerdana bold: "Verdana bold")
+      const re = /(\\)(\d?(?:xbord|ybord|xshad|yshad|iclip|alpha|blur|bord|shad|clip|fade|fscx|fscy|fsp|fax|fay|frx|fry|frz|move|pos|org|fad|pbo|an|be|fn|fs|fr|fe|kf|ko|[KkqrpbiusactN]))|([(),])|(&H[0-9A-Fa-f]*&?|-?\d+(?:\.\d+)?)|([^\\(),&\d-]+|[&\d-])/g;
+      let m;
+      while ((m = re.exec(b))) {
+        if (m[1]) { span('ab', '\\'); span('at', m[2]); }
+        else if (m[3]) span('ab', m[3]);
+        else if (m[4]) span('av', m[4]);
+        else span('ax', m[5]);
+      }
+    };
+    const s = String(line || '');
+    let i = 0;
+    while (i < s.length) {
+      const o = s.indexOf('{', i);
+      const text = o < 0 ? s.slice(i) : s.slice(i, o);
+      for (const part of text.split(/(\\[Nnh])/)) if (part) span(/^\\[Nnh]$/.test(part) ? 'ae' : '', part);
+      if (o < 0) break;
+      const c = s.indexOf('}', o + 1);
+      if (c < 0) { span('ab', '{'); block(s.slice(o + 1)); break; }
+      span('ab', '{'); block(s.slice(o + 1, c)); span('ab', '}');
+      i = c + 1;
+    }
+    return out.join('');
+  }
+
   // ---------- Tagworks (tagworks.lua 0.1, shadet): \t transforms, for the whole line or letter by letter ----------
   // o: { type: 'in'|'out'|'custom', duration, start, end, letter (bool), letterDur, alpha: 'FF-00'|'00-FF'|'custom'|'none',
   //      alphaFrom, alphaTo, tagsFrom, tagsTo } (ms); lineMs: the line's length. Returns the new ASS text.
@@ -696,7 +729,7 @@
     return out;
   }
 
-  const api = { autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
+  const api = { assHighlight, autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
     shiftItems, rowsFor, typoAss, typoString, typoLines, endsIncomplete, ellipsisLines, longSingle, plainOf, encode, decode,
     STYLES, assColor, lineItalic, setLineItalic, isTop, SCREEN_LINES, splitAssColumn, joinAssColumn, assSetStyle };
   root.CRMakrosCore = api;

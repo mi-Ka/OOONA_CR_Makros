@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.7.3
+# OOONA CR-Makros (Aegisub) – 0.8.0
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
@@ -160,6 +160,18 @@ Einstellungen bleiben gespeichert.
   im Dialog (mit der nötigen Dauer). Ohne Haken gilt der eingetragene Wert für alle Zeilen, wie im Original.
 - Korrigiert gegenüber dem Original: Alpha „custom“ endete auf den Start-Tags plus dem End-Alpha; ein Text mit Tags
   nicht am Anfang wurde leer; ein einzelner Buchstabe teilte durch null.
+
+## Erweiterter Free text
+**Makros → Einstellungen → Erweiterter Free text** (Haken, an als Standard). Klickt man in das Tag-Feld der
+Grid-Erweiterung (Typeset-Leiste), klappt darüber ein Fenster auf, das die ganze Zeile mehrzeilig und farbig zeigt wie
+Aegisubs Bearbeitungsfeld: Klammern und `\` rosa, Tag-Namen blau, Werte grün, `\N` `\h` und Notizen grau. Ab 9
+Zeilen gibt es einen Scrollbalken. Das Grid darunter bleibt, wo es ist; verlässt man das Feld, klappt es wieder zu.
+- Eingetippt wird weiter im Feld der Grid-Erweiterung (es behält Fokus und Tasten), die Anzeige liegt nur darüber:
+  Speichern (Enter, Klick daneben), die Vorschau und die Knöpfe, die am Cursor wirken, funktionieren wie bisher.
+  Klicken, Ziehen, Doppelklick (Wort) und Dreifachklick (alles) setzen Cursor und Auswahl im Feld.
+- Pfeil hoch/runter springen nicht zwischen den angezeigten Zeilen (das Feld ist einzeilig); Pos1/Ende gehen an
+  Anfang/Ende der ganzen Zeile.
+- Ohne Haken sieht das Feld aus wie vorher. Die Vorschau in Tagworks ist ebenfalls farbig.
 
 ## Prüfen
 

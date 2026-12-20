@@ -360,6 +360,13 @@
 #crx-makros .tw .prev{margin-top:8px;border:1px solid #3a3f44;border-radius:4px;padding:6px;max-height:9em;overflow:auto;font:12px Consolas,monospace;word-break:break-all}
 #crx-makros .tw .prev .n{color:#9aa;font-family:"Segoe UI",sans-serif}
 #crx-makros .tw .prev .new{color:#9d9;margin-bottom:4px}
+#crx-makros .ass,#crx-xfree .hl{color:#e8e8e8}
+#crx-makros .ass .ab,#crx-xfree .ab{color:#ff6ec7}
+#crx-makros .ass .at,#crx-xfree .at{color:#7fd7ff;font-weight:bold}
+#crx-makros .ass .av,#crx-xfree .av{color:#b5e08c}
+#crx-makros .ass .ax,#crx-xfree .ax{color:#d7c58a}
+#crx-makros .ass .an,#crx-xfree .an{color:#8a949c;font-style:italic}
+#crx-makros .ass .ae,#crx-xfree .ae{color:#8a949c}
 #crx-makros .tw .prev .old{color:#e0a23e}
 #crx-makros .tw .bar{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
 #crx-makros .tw .hint{margin-top:6px;font-size:12px;color:#9aa}
@@ -417,8 +424,10 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     '<div class="sec">Typeset</div>' +
     '<button data-tw="1" title="\\t-Übergänge (Einblenden, Ausblenden, Buchstabe für Buchstabe); das Ergebnis kommt als Free text in die ASS-Spalte">Tagworks…</button>' +
     '<div class="sec">Einstellungen</div>' +
-    '<button data-keys="1" title="Makros, Styles und Kopieren / Einfügen auf eigene Tasten legen">Tastenkürzel…</button>';
+    '<button data-keys="1" title="Makros, Styles und Kopieren / Einfügen auf eigene Tasten legen">Tastenkürzel…</button>' +
+    `<label title="Das Tag-Feld der Grid-Erweiterung (Typeset) mehrzeilig und farbig: lange Zeilen umbrechen, bis zu einer Höhe mit Scrollbalken"><input type="checkbox" class="xfree"${prefs.extFree !== false ? ' checked' : ''}> Erweiterter Free text</label>`;
   const only = menu.querySelector('.only');
+  menu.querySelector('.xfree').addEventListener('change', e => { prefs.extFree = e.target.checked; savePrefs(); xfSync(true); });
   only.addEventListener('change', () => { prefs.onlySel = only.checked; savePrefs(); });
 
   ui.querySelector('.main').addEventListener('click', () => ui.classList.toggle('open'));
@@ -1040,7 +1049,7 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     const n = r.list.filter(t => t.from).length;
     twHint(o, r.list.find(t => t.from));
     box.innerHTML = r.list.slice(0, 3).map(t => `<div class="n">#${t.index} (${t.ms} ms)${t.free ? ' – Free text' : ''}</div>` +
-      (t.from ? `<div class="new">${h(C.tagworks(t.from, t.ms, twFor(o, t)))}</div>` : '<div class="old">ohne Text: übersprungen</div>')).join('') +
+      (t.from ? `<div class="new ass">${C.assHighlight(C.tagworks(t.from, t.ms, twFor(o, t)))}</div>` : '<div class="old">ohne Text: übersprungen</div>')).join('') +
       (r.list.length > 3 ? `<div class="n">… und ${r.list.length - 3} weitere</div>` : '');
     ok.disabled = !n;
     ok.textContent = `Transform (${n} Untertitel, 1× Undo)`;
@@ -1283,6 +1292,125 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
   };
   setInterval(place, 1000);
   place();
+
+
+  // ---------- extended free text: while the grid's tag field (input.tstags, one row) has the focus, it opens as a
+  // pop-up over it, wrapped and coloured (up to 9 rows, then a scroll bar); nothing under it moves. The grid's field
+  // keeps the focus and every key (its saving, preview, Enter and the controls that act at the cursor work as before);
+  // the pop-up only shows its text, cursor and selection, and turns clicks and drags into the field's cursor and
+  // selection. Out of the field: the grid's own field, as it was. The grid's code is not changed.
+  const xf = document.createElement('div');
+  xf.id = 'crx-xfree';
+  xf.innerHTML = `<style>
+#crx-xfree{position:fixed;z-index:2147482000;display:none;background:#1b1e21;border:1px solid #555c63;border-radius:3px;box-sizing:border-box;cursor:text;box-shadow:0 6px 18px #000a}
+#crx-xfree.foc{border-color:#7fd7ff}
+#crx-xfree.free{border-color:#d9a520}
+#crx-xfree .box{position:relative;max-height:calc(9 * 1.4em + 6px);overflow:auto;font:13px/1.4 Consolas,monospace}
+#crx-xfree .hl,#crx-xfree .sel{margin:0;padding:3px 6px;white-space:pre-wrap;word-break:break-all;overflow-wrap:anywhere;box-sizing:border-box;min-height:22px}
+#crx-xfree .sel{position:absolute;inset:0;color:transparent;user-select:none}
+#crx-xfree .sel mark{background:#3a6ea5;color:transparent}
+#crx-xfree .sel i{display:inline-block;width:0;height:1.25em;margin-right:-1px;border-left:1.5px solid #fff;vertical-align:text-bottom;animation:crxb 1s steps(1) infinite}
+@keyframes crxb{50%{border-color:transparent}}
+#crx-xfree .ph{color:#6b7378;font-style:italic}
+</style><div class="box"><div class="hl"></div><div class="sel"></div></div>`;
+  const xfBox = xf.querySelector('.box'), xfHl = xf.querySelector('.hl'), xfSel = xf.querySelector('.sel');
+  let xfInput = null, xfShown = { v: null, a: -1, b: -1, foc: null, ph: null }, xfDrag = null;
+  const xfField = () => {
+    const el = document.querySelector('#cr-quick .tsrow input.tstags');
+    if (!el || !el.isConnected) return null;
+    const r = el.getBoundingClientRect();
+    return r.width > 20 && r.height > 5 ? { el, r } : null;
+  };
+  function xfRelease() {
+    if (xfInput) xfInput.style.opacity = '';
+    xfInput = null;
+    xf.style.display = 'none';
+  }
+  // the shown text, cursor and selection, again when they changed
+  function xfPaint(f) {
+    const v = f.value, foc = document.activeElement === f;
+    const a = foc ? f.selectionStart : -1, b = foc ? f.selectionEnd : -1;
+    if (v === xfShown.v && a === xfShown.a && b === xfShown.b && foc === xfShown.foc && f.placeholder === xfShown.ph) return false;
+    const vChanged = v !== xfShown.v || f.placeholder !== xfShown.ph;
+    xfShown = { v, a, b, foc, ph: f.placeholder };
+    if (vChanged) xfHl.innerHTML = v ? C.assHighlight(v) : `<span class="ph">${h(f.placeholder || '')}</span>`;
+    const e = t => h(t);
+    xfSel.innerHTML = !foc ? e(v) : a === b ? e(v.slice(0, a)) + '<i></i>' + e(v.slice(a))
+      : e(v.slice(0, a)) + '<mark>' + e(v.slice(a, b)) + '</mark>' + e(v.slice(b));
+    xf.classList.toggle('foc', foc);
+    // the cursor kept in sight
+    const mark = foc && (xfSel.querySelector('i') || xfSel.querySelector('mark'));
+    if (mark) {
+      const br = xfBox.getBoundingClientRect(), mr = mark.getBoundingClientRect();
+      if (mr.top < br.top) xfBox.scrollTop -= br.top - mr.top + 2;
+      else if (mr.bottom > br.bottom) xfBox.scrollTop += mr.bottom - br.bottom + 2;
+    }
+    return true;
+  }
+  function xfSync() {
+    const f = prefs.extFree !== false ? xfField() : null;
+    // open while the field has the focus (or a drag started in the pop-up goes on)
+    if (!f || (document.activeElement !== f.el && xfDrag === null)) { if (xfInput) xfRelease(); return; }
+    if (xfInput !== f.el) { xfRelease(); xfInput = f.el; xfShown = { v: null }; }
+    if (!xf.isConnected) document.body.appendChild(xf);
+    const el = f.el;
+    el.style.opacity = '0';   // still focusable (it takes the keys); the layer shows it
+    xf.style.display = 'block';
+    xf.classList.toggle('free', el.classList.contains('free'));
+    xf.style.width = f.r.width + 'px';
+    xfPaint(el);
+    xf.style.left = f.r.left + 'px';
+    xf.style.top = f.r.top + 'px';
+    xf.style.minHeight = f.r.height + 'px';
+  }
+  const xfTick = () => { try { xfSync(); } catch (e) { /* */ } };
+  (function frame() { xfTick(); requestAnimationFrame(frame); })();
+  // also on typing and cursor moves, and now and then (a background tab gets few frames)
+  for (const ev of ['input', 'keydown', 'keyup', 'selectionchange', 'focusin', 'focusout']) document.addEventListener(ev, () => setTimeout(xfTick, 0), true);
+  setInterval(xfTick, 250);
+  // a point of the layer -> the offset in the text
+  function xfOffset(x, y) {
+    const pos = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
+    if (!pos || !xfSel.contains(pos.startContainer)) {
+      const r = xfSel.getBoundingClientRect();
+      return y < r.top ? 0 : xfInput.value.length;
+    }
+    let n = 0;
+    const w = document.createTreeWalker(xfSel, NodeFilter.SHOW_TEXT);
+    for (let t = w.nextNode(); t; t = w.nextNode()) {
+      if (t === pos.startContainer) return n + pos.startOffset;
+      n += t.data.length;
+    }
+    return xfInput.value.length;
+  }
+  const xfSelect = (a, b) => {
+    const f = xfInput;
+    if (!f) return;
+    if (document.activeElement !== f) f.focus({ preventScroll: true });
+    f.setSelectionRange(Math.min(a, b), Math.max(a, b), b < a ? 'backward' : 'forward');
+  };
+  xf.addEventListener('mousedown', e => {
+    if (!xfInput || e.button !== 0) return;
+    const br = xfBox.getBoundingClientRect();
+    if (e.clientX > br.left + xfBox.clientWidth) return;   // the scroll bar
+    e.preventDefault();   // the focus goes to the grid's field, not here
+    const o = xfOffset(e.clientX, e.clientY);
+    if (e.detail === 2) {   // a word
+      const v = xfInput.value;
+      let a = o, b = o;
+      while (a > 0 && /[^\s\\{}(),]/.test(v[a - 1])) a--;
+      while (b < v.length && /[^\s\\{}(),]/.test(v[b])) b++;
+      xfSelect(a, b);
+      return;
+    }
+    if (e.detail >= 3) { xfSelect(0, xfInput.value.length); return; }
+    const anchor = e.shiftKey && document.activeElement === xfInput
+      ? (xfInput.selectionDirection === 'backward' ? xfInput.selectionEnd : xfInput.selectionStart) : o;
+    xfDrag = anchor;
+    xfSelect(anchor, o);
+  });
+  window.addEventListener('mousemove', e => { if (xfDrag !== null) xfSelect(xfDrag, xfOffset(e.clientX, e.clientY)); });
+  window.addEventListener('mouseup', () => { xfDrag = null; });
 
   // updates (bridge.js → update-worker.js): a newer signed version on GitHub shows "Update x.y.z" next to "Makros"
   const upd = ui.querySelector('.upd');
