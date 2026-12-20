@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.7.2
+# OOONA CR-Makros (Aegisub) – 0.7.3
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
@@ -72,8 +72,8 @@ Leerzeichen, Leerzeichen am Anfang/Ende, `ô Ô û Û` → `ō Ō ū Ū`.
 Korrigiert gegenüber dem Original: Ketten werden ganz behandelt. `a,b,c` wird zu `a, b, c` (Lua: `a, b,c`), und
 `a  b  c` wird zu `a b c` (Lua: `a b  c`). Nach einer Ziffer bleibt das Komma wie bisher ohne Leerzeichen (`1,5`).
 Anführungszeichen: Ob ein Zeichen öffnet oder schließt, entscheidet, was davor und danach steht (Leerzeichen bzw.
-Zeilenanfang davor = öffnend, Leerzeichen bzw. Zeilenende danach = schließend), nicht mehr nur das Abzählen. So wird
-auch `„Test"` zu `„Test“`, `“Test”` zu `„Test“`, und ein Zitat über zwei Untertitel bekommt hinten `“` statt `„`.
+Zeilenanfang davor = öffnend; Leerzeichen, Zeilenende oder Satzzeichen danach = schließend), nicht mehr nur das Abzählen. So wird
+auch `„Test"` zu `„Test“`, `“Test”` zu `„Test“`, und ein Zitat über zwei Untertitel bekommt hinten `“` statt `„`, auch vor einem Satzzeichen (`Zeilen", sagte er` → `Zeilen“, sagte er`).
 Nicht übernommen: die Warnung „Style benutzt Trebuchet“ (OOONA hat keine ASS-Styles).
 
 ### Ellipse bei Lücke – aus `Micha_ellipse.lua` 1.2

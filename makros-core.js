@@ -112,7 +112,8 @@
   ];
 
   // " and the typographic quotes as German „…“. A quote is opening or closing by what stands around it (space or
-  // line start before and a letter after: opening; a letter before and a space or line end after: closing), so a
+  // line start before and a letter after: opening; a letter before and a space, a line end or a punctuation mark
+  // after: closing), so a
   // quote stays right when its other half is in another subtitle or already typographic („Test" → „Test“).
   // Otherwise (both sides letters or both spaces) it alternates, as in the original. Markers are skipped.
   const QUOTE_SPACE = new RegExp(`[${SPC}\uE8FC-\uE8FE]`);
@@ -127,7 +128,7 @@
       const before = space(near(i, -1)), after = space(near(i, 1));
       let opening;
       if (before && !after) opening = true;
-      else if (!before && after) opening = false;
+      else if (!before && (after || /^[.,;:!?…)\]–—-]$/.test(near(i, 1)))) opening = false;   // „…“. „…“, „…“!
       else if (c === '„') opening = true;
       else opening = !open;
       chars[i] = opening ? '„' : '“';
