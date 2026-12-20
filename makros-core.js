@@ -1,0 +1,338 @@
+// OOONA CR-Makros: the text logic of the ported Aegisub macros, without OOONA. makros.js applies it to the project.
+//
+// A subtitle (OOONA "paragraph") has lines; each line's text is HTML (italics as a <span style>…). The Aegisub
+// macros work on one ASS string per subtitle, lines joined by \N. So a subtitle is encoded as one string:
+//   - every text node starts with a marker (U+E000 + its number), so the formatting stays where it was;
+//   - between two lines LB_LINE, for a <br> LB_BR, for a "\n" inside a text node LB_TEXT (all three act as \N);
+// the rules run on that string, and the text of each node is read back from it. Markers and line breaks count as
+// punctuation, as the "{", "\" of an ASS tag or \N do for Lua's %p.
+(function (root) {
+  'use strict';
+
+  const MARK0 = 0xE000, MARK_MAX = 0xE7FF;
+  const LB_TEXT = '\uE8FC', LB_BR = '\uE8FD', LB_LINE = '\uE8FE';
+  const M = '[\\uE000-\\uE7FF]';                 // a text-node marker
+  const LB = '[\\uE8FC-\\uE8FE]';                // \N
+  const SPC = ' \\t\\n\\v\\f\\r';                // Lua %s (C locale)
+  const SP = `[${SPC}]`;
+  const PUNC = '\\x21-\\x2F\\x3A-\\x40\\x5B-\\x60\\x7B-\\x7E\\uE000-\\uE8FF';   // Lua %p (ASCII) + markers + \N
+  const SPECIAL = /[\uE000-\uE7FF\uE8FD\uE8FE]/;
+
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  // ---------- subtitle <-> string ----------
+
+  function encode(lineHtmls) {
+    const lines = [], nodes = [], expect = [];
+    let str = '';
+    lineHtmls.forEach((html, li) => {
+      if (li > 0) { str += LB_LINE; expect.push('L'); }
+      const tpl = document.createElement('template');
+      tpl.innerHTML = html || '';
+      lines.push(tpl);
+      const w = document.createTreeWalker(tpl.content, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) {
+        if (n.nodeType === 3) {
+          if (MARK0 + nodes.length > MARK_MAX) throw new Error('too many text runs');
+          str += String.fromCharCode(MARK0 + nodes.length) + n.data.replace(/\n/g, LB_TEXT);
+          expect.push(nodes.length);
+          nodes.push({ node: n, line: li, old: n.data });
+        } else if (n.tagName === 'BR') {
+          str += LB_BR;
+          expect.push('B');
+        }
+      }
+    });
+    return { str, lines, nodes, expect };
+  }
+
+  // the new text of each node, read back from the changed string; null when the string no longer has the
+  // subtitle's structure (never with the rules below, which only add or remove text around the markers)
+  function decode(enc, str) {
+    const parts = str.split(/([\uE000-\uE7FF\uE8FD\uE8FE])/);
+    let e = 0, cur = null;
+    const texts = new Array(enc.nodes.length);
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i];
+      if (i % 2 === 1) {   // a separator
+        const want = enc.expect[e++];
+        const got = p === LB_LINE ? 'L' : p === LB_BR ? 'B' : p.charCodeAt(0) - MARK0;
+        if (want !== got) return null;
+        cur = typeof got === 'number' ? got : null;
+        if (cur != null) texts[cur] = '';
+      } else if (p) {
+        if (cur == null) return null;   // text outside any text node
+        texts[cur] += p.replace(/\uE8FC/g, '\n');
+      }
+    }
+    if (e !== enc.expect.length) return null;
+    return texts;
+  }
+
+  // the subtitle's lines as HTML after the change; only the lines whose text changed are re-serialised
+  function rebuild(enc, texts) {
+    const changed = new Set();
+    enc.nodes.forEach((n, k) => {
+      if (texts[k] !== n.old) { n.node.data = texts[k]; changed.add(n.line); }
+    });
+    return enc.lines.map((tpl, li) => (changed.has(li)
+      ? [...tpl.content.childNodes].map(c => (c.nodeType === 1 ? c.outerHTML : c.nodeType === 3 ? esc(c.data) : '')).join('')
+      : null));
+  }
+
+  // what the subtitle says, lines joined by \n (as the ASS text without its tags)
+  function plainOf(lineHtmls) {
+    return lineHtmls.map(html => {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = String(html || '').replace(/<br\s*\/?>/gi, '\n');
+      return tpl.content.textContent;
+    }).join('\n');
+  }
+
+  // ---------- CR/Fix Typography (de_DE), cr_typography_deDE.lua 0.0.1 by lachs0r ----------
+  // The gsub chain of the script, rule for rule, with Lua's character classes (ASCII, C locale). One fix: the comma
+  // and double-space rules also handle chains (the original skipped every second one).
+
+  const TYPO_RULES = [
+    [/\.\.\./g, '…'],
+    [/'/g, '’'],
+    [/!\?/g, '?!'],
+    [/!+/g, '!'],
+    [new RegExp(`${SP}-${SP}`, 'g'), ' – '],
+    [new RegExp(`${SP}(${LB})`, 'g'), '$1'],                               // "%s\\N"
+    [new RegExp(`(${LB}(?:${M})*)${SP}`, 'g'), '$1'],                      // "\\N%s"
+    // "(%D),([^%s%p])" and "(%S)%s%s(%S)": the character after is only looked at (lookahead), not used up, so a
+    // chain is fixed whole ("a,b,c" → "a, b, c"; Lua gave "a, b,c")
+    [new RegExp(`([^0-9]),(?=[^${SPC}${PUNC}])`, 'g'), '$1, '],
+    [new RegExp(`${SP},([^${PUNC}])`, 'g'), ', $1'],                        // "%s,(%P)"
+    [new RegExp(`([^${SPC}])${SP}${SP}(?=[^${SPC}])`, 'g'), '$1 '],
+    [new RegExp(`^((?:${M})*) ([^${SPC}])`), '$1$2'],                       // "^ (%S)"
+    [new RegExp(`${SP}+((?:${M})*)$`), '$1'],                               // "%s+$"
+    [/ô/g, 'ō'], [/Ô/g, 'Ō'], [/û/g, 'ū'], [/Û/g, 'Ū'],
+  ];
+
+  function fixQuotes(s) {
+    let open = false;
+    return s.replace(/"/g, () => { open = !open; return open ? '„' : '“'; });
+  }
+
+  function typoString(s) {
+    for (const [re, rep] of TYPO_RULES) s = s.replace(re, rep);
+    return fixQuotes(s);
+  }
+
+  // for tests: an ASS text (\N between lines, no tags), as the Lua script sees it
+  function typoAss(text) {
+    return typoString(String(text).replace(/\\N/g, LB_LINE)).replace(/\uE8FE/g, '\\N');
+  }
+
+  // a subtitle's lines (HTML) -> the changed lines (HTML or null = unchanged), or null when nothing changes
+  function typoLines(lineHtmls) {
+    const enc = encode(lineHtmls);
+    const out = typoString(enc.str);
+    if (out === enc.str) return null;
+    const texts = decode(enc, out);
+    if (!texts) throw new Error('structure');
+    const lines = rebuild(enc, texts);
+    return lines.some(l => l != null) ? lines : null;
+  }
+
+  // ---------- Micha/Ellipsis bei Lücke, Micha_ellipse.lua 1.2 ----------
+
+  // the sentence does not end (no . ? ! : … , possibly followed by " or “; nor ~ or ♪)
+  function endsIncomplete(plain) {
+    const t = plain.replace(new RegExp(`${SP}+$`), '');
+    if (/~$/.test(t) || /♪$/.test(t)) return false;
+    return !/[.?!:…]["“]?$/.test(t);
+  }
+
+  // the lines with " …" at the end of the last text, or null
+  function ellipsisLines(lineHtmls) {
+    if (!lineHtmls.length) return null;
+    const enc = encode(lineHtmls);
+    const last = lineHtmls.length - 1;
+    const mine = enc.nodes.map((n, k) => k).filter(k => enc.nodes[k].line === last && enc.nodes[k].old.trim());
+    if (!mine.length) return null;
+    const k = mine[mine.length - 1];
+    const texts = enc.nodes.map(n => n.old);
+    texts[k] = texts[k].replace(/[ \t]+$/, '') + ' …';
+    return rebuild(enc, texts);
+  }
+
+  // ---------- Lange einzeilige Zeilen, Micha_lange_Zeile.lua 1.2 ----------
+  // A subtitle on one row (one non-empty line, no <br>) with `limit` characters or more, spaces not counted (Lua:
+  // %s+ removed, unicode.len) unless `spaces`. Returns { count, text } or null. The script wrote a note in the Effect
+  // column; here the subtitles are listed instead (makros.js), the project is not changed.
+  function longSingle(lineHtmls, limit, spaces) {
+    const rows = plainOf(lineHtmls).split('\n').filter(r => r.trim());
+    if (rows.length !== 1) return null;
+    const text = rows[0].trim();
+    const count = [...(spaces ? text : text.replace(new RegExp(`${SP}+`, 'g'), ''))].length;
+    return count >= limit ? { count, text } : null;
+  }
+
+  // ---------- Set Styles: the CR DE styles (Style_Vorlage_Winter_2024.ass) as OOONA can hold them ----------
+  // OOONA has no styles. The grid's Export ASS derives the style from the subtitle: fully italic = "Internal", at the
+  // top = "Top", Font 2 = "Flashback", track 3 (no FO) = "Overlap". So a style is set as those properties, plus the
+  // style's text colour (Export ASS writes no colour tag when it is the style's own). OOONA has no outline colour per
+  // subtitle. Narrator: italic and its colour (Export ASS gives Internal with a colour tag).
+  const assColor = c => {   // &HAABBGGRR -> #RRGGBB, null for white (the default: no colour)
+    const m = /&H([0-9A-F]{2})?([0-9A-F]{2})([0-9A-F]{2})([0-9A-F]{2})&?/i.exec(c);
+    if (!m) return null;
+    const hex = ('#' + m[4] + m[3] + m[2]).toUpperCase();
+    return hex === '#FFFFFF' ? null : hex;
+  };
+  const STYLES = [
+    ['Default', '&H00FFFFFF', 'main', false, false],
+    ['Internal', '&H00FFFFFF', 'main', true, false],
+    ['Top', '&H00FFFFFF', 'main', false, true],
+    ['Top Internal', '&H00FFFFFF', 'main', true, true],
+    ['Overlap', '&H00F3EDE3', 'overlap', false, false],
+    ['Overlap Internal', '&H00F3EDE3', 'overlap', true, false],
+    ['Overlap Top', '&H00F3EDE3', 'overlap', false, true],
+    ['Flashback', '&H00F7ECEB', 'flashback', false, false],
+    ['Flashback Internal', '&H00F7ECEB', 'flashback', true, false],
+    ['Flashback Top', '&H00F7ECEB', 'flashback', false, true],
+    ['Narrator', '&H00F2F2F9', 'main', true, false,
+      'Arial Bold,23,&H00F2F2F9,&H000000FF,&H00000050,&H00000050,-1,-1,0,0,100,100,0,0,1,2.5,0,2,0,0,20,1',
+      ['\\3c&H000050&', '\\4c&H000050&']],
+  ].map(([name, c1, family, italic, top, own, tags]) =>
+    ({ name, color: assColor(c1), family, italic, top, own: own || null, tags: tags || [] }));
+  // every tag a style of the template puts in the ASS column (taken out again when another style is set)
+  const STYLE_TAGS = [...new Set(STYLES.flatMap(st => st.tags))];
+  // `own`: a style the grid's Export ASS cannot derive from OOONA; it goes in the ASS column as the subtitle's own style
+  // (its definition from Style_Vorlage_Winter_2024.ass: outline &H00000050, the red-brown)
+
+  // OOONA line text: italic as <i>, <em> or a font-style (the grid's readFormat)
+  const isItalicEl = el => el.tagName === 'I' || el.tagName === 'EM' || (el.style && el.style.fontStyle === 'italic');
+  // true: every visible letter in italics; false: not; null: no text
+  function lineItalic(html) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html || '';
+    let any = false, all = true;
+    (function walk(node, it) {
+      node.childNodes.forEach(n => {
+        if (n.nodeType === 3) { if (n.data.trim()) { any = true; if (!it) all = false; } }
+        else if (n.nodeType === 1) walk(n, it || isItalicEl(n));
+      });
+    })(tpl.content, false);
+    return any ? all : null;
+  }
+  // the line's italics taken out (bold, colour… kept), then with `on` the whole line in italics as OOONA writes it
+  function setLineItalic(html, on) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html || '';
+    for (const el of [...tpl.content.querySelectorAll('*')]) {
+      if (el.tagName === 'I' || el.tagName === 'EM') { el.replaceWith(...el.childNodes); continue; }
+      if (!el.style || !el.style.fontStyle) continue;
+      el.style.fontStyle = '';
+      if (!el.style.length) el.removeAttribute('style');
+      if (el.tagName === 'SPAN' && !el.attributes.length) el.replaceWith(...el.childNodes);
+    }
+    const out = [...tpl.content.childNodes].map(n => (n.nodeType === 1 ? n.outerHTML : n.nodeType === 3 ? esc(n.data) : '')).join('');
+    return on && out ? `<span style="font-style:italic">${out}</span>` : out;
+  }
+  // OOONA's 11 screen rows; is the block in the upper third (the grid's screenZone, \an 7-9)?
+  const SCREEN_LINES = 11;
+  function isTop(vAlign, startLine, nLines) {
+    if (vAlign === 'Top') return true;
+    if (vAlign === 'Bottom' || vAlign === 'Middle') return false;
+    return (startLine || SCREEN_LINES) + (nLines - 1) / 2 < SCREEN_LINES / 3 + 0.5;
+  }
+
+  // ---------- the grid extension's ASS column (its format, read and written the same way) ----------
+  // "{L<layer>[@a-b][;S=style][;M=l,r,v][;T=s,e]}main{+L…}extra…{ooona:style=name,def}{ooona:…}{ooona:<fp>}".
+  // A style the grid cannot derive from OOONA (Narrator) is set as the line's own style S=, with its definition, so
+  // that Export ASS writes exactly that style (and its outline colour shows in the grid's ASS view and typeset bar).
+  const ASS_LINE_SPLIT = /\{\+L(\d{1,2})((?:[@;][^{}]*)?)\}/;
+  function assLineOpts(s) {
+    const o = { win: null, style: null, margins: null, toff: null };
+    for (const part of String(s || '').split(';')) {
+      let m;
+      if ((m = part.match(/^@(-?\d*)-(-?\d*)$/))) {
+        if (m[1] || m[2]) o.win = { a: m[1] ? Number(m[1]) : null, b: m[2] ? Number(m[2]) : null };
+      } else if ((m = part.match(/^S=(.+)$/))) o.style = m[1].trim();
+      else if ((m = part.match(/^M=(\d+),(\d+),(\d+)$/))) o.margins = [Number(m[1]), Number(m[2]), Number(m[3])];
+      else if ((m = part.match(/^T=(-?\d+),(-?\d+)$/))) o.toff = [Number(m[1]), Number(m[2])];
+    }
+    return o;
+  }
+  const assLineOptsText = o => (o.win ? `@${o.win.a ?? ''}-${o.win.b ?? ''}` : '') + (o.style ? `;S=${o.style}` : '') +
+    (o.margins ? `;M=${o.margins.join(',')}` : '') + (o.toff ? `;T=${o.toff.join(',')}` : '');
+  function splitAssColumn(raw) {
+    let s = String(raw || '').trim();
+    let fp = null, at = null, m;
+    const styles = new Map(), other = [];
+    while ((m = s.match(/\{ooona:([^{}]*)\}\s*$/))) {
+      const v = m[1];
+      let x;
+      if (/^[0-9a-f]{8}$/.test(v)) fp = fp || v;
+      else if ((x = v.match(/^at=(-?\d+)-(-?\d+)$/))) at = { s: Number(x[1]), e: Number(x[2]) };
+      else if ((x = v.match(/^style=([^,]+),(.*)$/))) styles.set(x[1].trim(), x[2]);
+      else other.unshift(v);
+      s = s.slice(0, m.index).trim();
+    }
+    const parts = s.split(new RegExp(ASS_LINE_SPLIT.source));
+    let main = parts[0].trim(), layer = 0, opts = assLineOpts('');
+    const lm = main.match(/^\{L(\d{1,2})((?:[@;][^{}]*)?)\}/);
+    if (lm) { layer = Number(lm[1]); opts = assLineOpts(lm[2]); main = main.slice(lm[0].length).trim(); }
+    const extras = [];
+    for (let i = 1; i < parts.length; i += 3) {
+      extras.push(Object.assign({ layer: Number(parts[i]) }, assLineOpts(parts[i + 1]), { text: parts[i + 2].trim() }));
+    }
+    return Object.assign({ fp, at, styles: new Map([...styles].reverse()), other, layer }, opts, { main, extras });
+  }
+  function assStylesUsed(c) {
+    const used = new Set();
+    for (const l of [c, ...c.extras]) {
+      if (l.style) used.add(l.style);
+      for (const m of String(l === c ? c.main : l.text).matchAll(/\\r([^\\}]+)/g)) used.add(m[1].trim());
+    }
+    return used;
+  }
+  function joinAssColumn(c) {
+    const extras = c.extras || [];
+    const own = assLineOptsText(c);
+    let s = (c.layer || own ? `{L${c.layer || 0}${own}}` : '') + (c.main || '') +
+      extras.map(e => `{+L${e.layer}${assLineOptsText(e)}}${e.text}`).join('');
+    if (!s) return '';
+    const used = assStylesUsed(Object.assign({}, c, { extras }));
+    for (const [name, def] of c.styles || []) if (used.has(name)) s += `{ooona:style=${name},${def}}`;
+    for (const v of c.other || []) s += `{ooona:${v}}`;
+    if (c.at && (c.win || extras.some(e => e.win))) s += `{ooona:at=${c.at.s}-${c.at.e}}`;
+    return s + (c.fp ? `{ooona:${c.fp}}` : '');
+  }
+  // the column with the subtitle's own style set (name + its Style definition) or, with null, taken away when it is one
+  // of `ours` (a style of this template; another one, e.g. an imported sign's, stays)
+  // A style's tags (Narrator: \3c, \4c, its outline and shadow colours, which OOONA cannot hold) go in the line's
+  // leading {block}; every tag of the template's styles is taken out first, so another style removes them. Other tags
+  // (typesetting: \pos, an own \3c of another value…) stay; with tags to add, an own \3c / \4c is replaced.
+  function assSetStyle(raw, name, def, ours, tags) {
+    const before = String(raw || '');
+    const c = splitAssColumn(raw);
+    if (name) {
+      c.style = name;
+      c.styles.set(name, def);
+    } else if (c.style && ours.has(c.style)) c.style = null;
+    let main = String(c.main || '').replace(/\{([^{}]*)\}/g, (m, b) => {
+      if (!b) return m;
+      let x = b;
+      for (const t of STYLE_TAGS) x = x.split(t).join('');
+      return x ? '{' + x + '}' : '';
+    });
+    if (tags && tags.length) {
+      const lead = main.match(/^\{([^{}]*)\}/);
+      if (lead) {
+        const kept = lead[1].replace(/\\[34]c&H[0-9A-Fa-f]+&/g, '');
+        main = '{' + kept + tags.join('') + '}' + main.slice(lead[0].length);
+      } else main = '{' + tags.join('') + '}' + main;
+    }
+    c.main = main;
+    const after = joinAssColumn(c);
+    return after === joinAssColumn(splitAssColumn(before)) ? before : after;
+  }
+
+  const api = { typoAss, typoString, typoLines, endsIncomplete, ellipsisLines, longSingle, plainOf, encode, decode,
+    STYLES, assColor, lineItalic, setLineItalic, isTop, SCREEN_LINES, splitAssColumn, joinAssColumn, assSetStyle };
+  root.CRMakrosCore = api;
+})(typeof window !== 'undefined' ? window : globalThis);

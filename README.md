@@ -1,0 +1,120 @@
+# OOONA CR-Makros (Aegisub) – 0.5.0
+
+Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
+unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
+
+## Installation
+1. `chrome://extensions` öffnen, **Entwicklermodus** einschalten.
+2. **Entpackte Erweiterung laden** → diesen Ordner (`OOONA_CR_Makros`) wählen. Den Ordner danach nicht löschen.
+3. Aufgabe in OOONA öffnen: unten links erscheint der Knopf **Makros**.
+
+## Updates
+Gibt es auf GitHub eine neue Version, erscheint neben **Makros** der Knopf **Update x.y.z** (geprüft beim Öffnen
+von OOONA und danach stündlich). Ein Klick öffnet die Update-Seite:
+1. **Jetzt aktualisieren**. Beim ersten Mal fragt Chrome nach einem Ordner: den Ordner der Erweiterung wählen (der
+   Pfad steht auf ihrer Karte in `chrome://extensions`), dann **Dateien bearbeiten / Zulassen** und, falls angeboten,
+   **Bei jedem Besuch zulassen**.
+2. **Erweiterung neu starten**, danach die OOONA-Seite mit F5 neu laden.
+
+Jedes Update ist signiert: Die Erweiterung schreibt nur Dateien, deren Prüfsummen zu einer Signatur mit dem Schlüssel
+des Herausgebers passen. Ein verändertes oder fremdes Update wird abgelehnt, ohne dass etwas geschrieben wird.
+
+### Updates veröffentlichen (nur Herausgeber)
+Einmalig:
+1. Auf GitHub ein **öffentliches**, leeres Repository anlegen (z. B. `OOONA_CR_Makros`).
+2. In `update-config.js` bei `repo:` `Benutzername/Repository` eintragen.
+3. In diesem Ordner: `git init -b main`, `git remote add origin https://github.com/Benutzername/Repository.git`.
+4. Der private Schlüssel liegt in `%USERPROFILE%\.ooona-cr-makros\signing-key.pem`. **Sichern** (z. B. im
+   Passwortmanager) und **nie** weitergeben oder ins Repository legen: Ohne ihn lassen sich keine Updates mehr
+   ausliefern, mit ihm könnte jeder eins ausliefern.
+
+Für jede neue Version:
+1. In `manifest.json` die `version` erhöhen.
+2. `python tools/publish.py` ausführen. Das Skript hasht und signiert alle Dateien (schreibt `update.json`),
+   committet, setzt das Tag `v<Version>` und pusht beides. Beim ersten Push fragt Git nach der GitHub-Anmeldung.
+
+Wer die Erweiterung schon vor 0.5.0 hatte, muss sie einmal von Hand ersetzen (Ordner tauschen, ↻ in
+`chrome://extensions`); ab dann kommen Updates über den Knopf.
+
+## Bedienung
+- **Makros** → Makro wählen. Zuerst kommt eine Vorschau (alt rot, neu grün); ein Klick auf eine Zeile wählt den
+  Untertitel in OOONA aus.
+- **Anwenden (1× Undo)** führt alle Änderungen als eine OOONA-Aktion aus; OOONAs Undo macht sie komplett rückgängig.
+- **Nur ausgewählte Untertitel**: wirkt nur auf die Auswahl (sonst auf alle Untertitel, wie in Aegisub).
+- Formatierung (kursiv, fett, Farbe…) bleibt erhalten.
+
+## Makros
+
+### Typographie – aus `cr_typography_deDE.lua` 0.0.1 (lachs0r)
+Regel für Regel wie im Original: `...` → `…`, `'` → `’`, `"…"` → `„…“`, `!?` → `?!`, `!!` → `!`, ` - ` → ` – `,
+Leerzeichen vor/nach Zeilenumbruch weg, Leerzeichen nach Komma (nicht zwischen Ziffern), ` ,` → `, `, doppelte
+Leerzeichen, Leerzeichen am Anfang/Ende, `ô Ô û Û` → `ō Ō ū Ū`.
+Korrigiert gegenüber dem Original: Ketten werden ganz behandelt. `a,b,c` wird zu `a, b, c` (Lua: `a, b,c`), und
+`a  b  c` wird zu `a b c` (Lua: `a b  c`). Nach einer Ziffer bleibt das Komma wie bisher ohne Leerzeichen (`1,5`).
+Nicht übernommen: die Warnung „Style benutzt Trebuchet“ (OOONA hat keine ASS-Styles).
+
+### Ellipse bei Lücke – aus `Micha_ellipse.lua` 1.2
+Hängt ` …` an, wenn der Untertitel nicht mit `. ? ! : …` (auch mit `"` / `“` dahinter), `~` oder `♪` endet und bis
+zum nächsten Untertitel eine Lücke ist, die **größer als die Mindestlücke** ist. Anpassungen an OOONA:
+- **Mindestlücke** (Feld oben in der Vorschau, Standard: über 2 Frames; die Vorschau rechnet beim Ändern sofort neu,
+  der Wert wird gespeichert). Aegisub nahm jede Lücke > 0, mit der 2-Frame-Mindestlücke von CR also fast jeden Satz.
+  Gerechnet wird in Frames mit der Bildrate des Projekts, wie in OOONA und der Grid-Erweiterung.
+- „Nächster Untertitel“ = der zeitlich nächste **derselben Spur** (Aegisub: die nächste Zeile der Datei).
+- Statt der ausgeschlossenen Styles (TypePlaceholder, Credits, Type_Times New Roman) bleiben **Schilder**
+  (FO + Font 2) unberührt.
+- Der Vermerk im Effekt-Feld („auto: … hinzugefügt“) entfällt (OOONA hat kein Effekt-Feld); die Vorschau zeigt
+  stattdessen alle Änderungen.
+- Das `…` übernimmt die Formatierung des letzten Wortes (kursiv bleibt kursiv).
+
+### Set Styles – Styles der CR-DE-Vorlage (`Style_Vorlage_Winter_2024.ass`)
+Menü **Makros → Set Styles…**: ein kleines Fenster mit den Styles. Untertitel in OOONA oder in der Grid-Tabelle
+auswählen, Style anklicken: er gilt für alle ausgewählten (ohne Mehrfachauswahl: den aktuellen). Ein Klick = eine
+OOONA-Aktion (1× Undo); das Fenster bleibt offen für die nächste Auswahl.
+
+OOONA kennt keine Styles. Gesetzt wird, woran der „Export ASS“ der Grid-Erweiterung den Style wiedererkennt:
+
+| Style | Kursiv | Position | Font | Spur | Textfarbe |
+|---|---|---|---|---|---|
+| Default / Top | nein | unten / oben | 1 | 1 | weiß (keine) |
+| Internal / Top Internal | ja | unten / oben | 1 | 1 | weiß (keine) |
+| Overlap / Overlap Internal / Overlap Top | – / ja / – | unten / unten / oben | 1 | **3** | #E3EDF3 |
+| Flashback / Flashback Internal / Flashback Top | – / ja / – | unten / unten / oben | **2** | 1 | #EBECF7 |
+| Narrator | ja | unten | 1 | 1 | #F9F2F2, dazu eigener Style in der ASS-Spalte (s. u.) |
+
+- **Kursiv**: ein kursiver Style macht den ganzen Untertitel kursiv; ein nicht kursiver nimmt die Kursivschrift nur
+  weg, wenn der Untertitel ganz kursiv war (einzelne kursive Wörter bleiben, wie Inline-Tags in Aegisub).
+- **Position**: nur oben ↔ unten. Ein von Hand etwas höher gesetzter Untertitel (Custom, untere zwei Drittel) bleibt
+  bei einem unteren Style, wo er ist.
+- **Overlap = Spur 3**: so erwartet es die Grid-Erweiterung. Spur 3 kommt in **keine DFXP-Datei**.
+- **Farbe**: die Textfarbe des Styles; Export ASS schreibt dafür keinen Farb-Tag. Die Umrandungsfarbe kann OOONA
+  nicht pro Untertitel speichern, sie kommt beim Export aus dem Style.
+- **Narrator**: Die Grid-Erweiterung kann Narrator nicht aus OOONA ableiten. Deshalb schreibt das Makro in ihre
+  **ASS-Spalte** (die „ASS-Line“ der Typeset-Leiste):
+  - den eigenen Style `S=Narrator` mit der Definition aus der Vorlage, damit Export ASS `Style: Narrator` schreibt;
+  - die Tags `\3c&H000050&\4c&H000050&` (Umrandung und Schatten rotbraun), die OOONA nicht anders halten kann.
+  Vorhandene Tags bleiben erhalten (die beiden werden an den ersten Tag-Block angehängt; ein eigenes `\3c` / `\4c`
+  dort ersetzen sie). Ein anderer Style der Vorlage nimmt genau diese beiden Tags und `S=Narrator` wieder heraus;
+  alles andere in der Spalte (z. B. `\pos`, ein fremder eigener Style) bleibt.
+  Hat das Projekt noch keine ASS-Spalte, legt das Makro sie an, wie es die Grid-Erweiterung beim ersten Typesetting
+  tut (OOONAs Aktion „Project Settings > Apply“).
+- Schilder (FO + Font 2) in der Auswahl werden übersprungen. TypePlaceholder gibt es nicht (dafür der „Sign“-Knopf
+  der Grid-Erweiterung).
+
+## Prüfen
+
+### Lange einzeilige Zeilen – aus `Micha_lange_Zeile.lua` 1.2
+Menü **Makros → Prüfen → Lange einzeilige Zeilen**. Statt einer Markierung im Effekt-Feld öffnet sich eine
+**Prüfliste**; das Projekt wird nicht verändert.
+- Listet einzeilige Untertitel (eine Zeile, kein Umbruch) mit **36 Zeichen oder mehr, ohne Leerzeichen** – wie das
+  Original. Grenze und „Leerzeichen mitzählen“ sind einstellbar; „Schilder (FO + Font 2) auslassen“ ist an.
+- Klick auf einen Fund wählt ihn in OOONA aus (Video, Timeline und Grid springen mit); **▲ / ▼** = voriger / nächster
+  Fund ab dem aktuellen Untertitel; **Alle auswählen** wählt alle Funde in OOONA aus.
+- Die Liste aktualisiert sich live: ein umgebrochener Untertitel verschwindet sofort.
+- Das Fenster bleibt offen, während du arbeitest; an der Titelleiste verschieben, an der Ecke unten rechts vergrößern.
+  Position, Größe und Einstellungen werden gespeichert.
+
+## Hinweise
+- Untertitel mit freiem ASS-Text in der ASS-Spalte der Grid-Erweiterung werden dort danach als veraltet markiert
+  („Update“ baut sie neu), wie bei jeder Textänderung in OOONA.
+- Die Erweiterung nutzt OOONAs interne Schnittstellen (wie die Grid-Erweiterung). Ändert OOONA diese, meldet das
+  Makro „Untertitelliste nicht gefunden“ und ändert nichts.

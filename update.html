@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>OOONA CR-Makros – Update</title>
+<style>
+  body{margin:0;background:#1b1d1f;color:#d8d8d8;font:15px "Segoe UI",Tahoma,sans-serif}
+  main{max-width:580px;margin:60px auto;padding:24px 28px;background:#23272b;border:1px solid #3a3f44;border-radius:6px}
+  h1{font-size:18px;margin:0 0 14px;color:#fff}
+  p{margin:8px 0;line-height:1.45}
+  .ver b{color:#fff}
+  .hint{color:#9aa;font-size:13px}
+  .err{color:#ff8a80}
+  .ok{color:#8be28b}
+  button{margin-top:14px;background:#5a3d0c;color:#fff;border:1px solid #e0a23e;border-radius:4px;padding:7px 16px;font:inherit;cursor:pointer}
+  button:disabled{opacity:.5;cursor:default}
+  progress{width:100%;margin-top:10px;display:none}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<main>
+  <h1>OOONA CR-Makros – Update</h1>
+  <p class="ver" id="ver"></p>
+  <p class="hint" id="hint" hidden>Beim ersten Mal: den Ordner der Erweiterung wählen (sein Pfad steht auf ihrer Karte in
+    chrome://extensions), dann „Zulassen“ und „Bei jedem Besuch zulassen“.</p>
+  <button id="go" hidden>Jetzt aktualisieren</button>
+  <progress id="bar" max="1" value="0"></progress>
+  <p id="status"></p>
+  <button id="restart" hidden>Erweiterung neu starten</button>
+</main>
+<script src="update-config.js"></script>
+<script src="update-core.js"></script>
+<script src="update.js"></script>
+</body>
+</html>

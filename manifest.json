@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "OOONA CR-Makros (Aegisub)",
+  "version": "0.5.0",
+  "description": "Aegisub-Makros für OOONA Transcribe: Typographie, Ellipse bei Lücke, Set Styles und die Prüfliste lange einzeilige Zeilen.",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://crloc.ooonatools.tv/*"
+      ],
+      "js": [
+        "keep-prefs.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://crloc.ooonatools.tv/V2/*"
+      ],
+      "js": [
+        "makros-core.js",
+        "makros.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://crloc.ooonatools.tv/V2/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": {
+    "service_worker": "update-worker.js"
+  },
+  "host_permissions": [
+    "https://raw.githubusercontent.com/*"
+  ]
+}
