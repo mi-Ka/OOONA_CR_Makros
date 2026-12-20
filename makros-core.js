@@ -111,9 +111,29 @@
     [/ô/g, 'ō'], [/Ô/g, 'Ō'], [/û/g, 'ū'], [/Û/g, 'Ū'],
   ];
 
+  // " and the typographic quotes as German „…“. A quote is opening or closing by what stands around it (space or
+  // line start before and a letter after: opening; a letter before and a space or line end after: closing), so a
+  // quote stays right when its other half is in another subtitle or already typographic („Test" → „Test“).
+  // Otherwise (both sides letters or both spaces) it alternates, as in the original. Markers are skipped.
+  const QUOTE_SPACE = new RegExp(`[${SPC}\uE8FC-\uE8FE]`);
   function fixQuotes(s) {
+    const chars = [...s];
+    const near = (i, d) => { for (let j = i + d; j >= 0 && j < chars.length; j += d) if (!/[\uE000-\uE7FF]/.test(chars[j])) return chars[j]; return null; };
+    const space = c => c == null || QUOTE_SPACE.test(c);
     let open = false;
-    return s.replace(/"/g, () => { open = !open; return open ? '„' : '“'; });
+    for (let i = 0; i < chars.length; i++) {
+      const c = chars[i];
+      if (!/["„“”]/.test(c)) continue;
+      const before = space(near(i, -1)), after = space(near(i, 1));
+      let opening;
+      if (before && !after) opening = true;
+      else if (!before && after) opening = false;
+      else if (c === '„') opening = true;
+      else opening = !open;
+      chars[i] = opening ? '„' : '“';
+      open = opening;
+    }
+    return chars.join('');
   }
 
   function typoString(s) {
