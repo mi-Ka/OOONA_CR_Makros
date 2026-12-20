@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "OOONA CR-Makros (Aegisub)",
-  "version": "0.6.0",
-  "description": "Aegisub-Makros für OOONA: Typographie, Ellipse, Set Styles, Zeilen kopieren/einfügen, Tastenkürzel, Prüfliste lange Zeilen.",
+  "version": "0.7.0",
+  "description": "Aegisub-Makros für OOONA: Typographie, Ellipse, Set Styles, Umbrüche, Stottern, Tagworks, Kopieren/Einfügen, Tastenkürzel.",
   "content_scripts": [
     {
       "matches": [

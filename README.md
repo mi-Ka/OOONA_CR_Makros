@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.6.0
+# OOONA CR-Makros (Aegisub) – 0.7.0
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
@@ -18,20 +18,6 @@ von OOONA und danach stündlich). Ein Klick öffnet die Update-Seite:
 
 Jedes Update ist signiert: Die Erweiterung schreibt nur Dateien, deren Prüfsummen zu einer Signatur mit dem Schlüssel
 des Herausgebers passen. Ein verändertes oder fremdes Update wird abgelehnt, ohne dass etwas geschrieben wird.
-
-### Updates veröffentlichen (nur Herausgeber)
-Einmalig:
-1. Auf GitHub ein **öffentliches**, leeres Repository anlegen (z. B. `OOONA_CR_Makros`).
-2. In `update-config.js` bei `repo:` `Benutzername/Repository` eintragen.
-3. In diesem Ordner: `git init -b main`, `git remote add origin https://github.com/Benutzername/Repository.git`.
-4. Der private Schlüssel liegt in `%USERPROFILE%\.ooona-cr-makros\signing-key.pem`. **Sichern** (z. B. im
-   Passwortmanager) und **nie** weitergeben oder ins Repository legen: Ohne ihn lassen sich keine Updates mehr
-   ausliefern, mit ihm könnte jeder eins ausliefern.
-
-Für jede neue Version:
-1. In `manifest.json` die `version` erhöhen.
-2. `python tools/publish.py` ausführen. Das Skript hasht und signiert alle Dateien (schreibt `update.json`),
-   committet, setzt das Tag `v<Version>` und pusht beides. Beim ersten Push fragt Git nach der GitHub-Anmeldung.
 
 Wer die Erweiterung schon vor 0.5.0 hatte, muss sie einmal von Hand ersetzen (Ordner tauschen, ↻ in
 `chrome://extensions`); ab dann kommen Updates über den Knopf.
@@ -133,6 +119,44 @@ OOONA kennt keine Styles. Gesetzt wird, woran der „Export ASS“ der Grid-Erwe
   tut (OOONAs Aktion „Project Settings > Apply“).
 - Schilder (FO + Font 2) in der Auswahl werden übersprungen. TypePlaceholder gibt es nicht (dafür der „Sign“-Knopf
   der Grid-Erweiterung).
+
+### Automatische Zeilenumbrüche, Umbruch nach links / rechts – aus `cr_linebreak.lua` 3.1.1 (lachs0r, Shadet)
+Wirken wie in Aegisub nur auf die **ausgewählten** Untertitel. Im Menü öffnen sie die Vorschau; per Tastenkürzel
+werden sie sofort angewendet (ein Schritt für OOONAs Undo, Meldung unten links).
+- **Automatische Zeilenumbrüche:** dieselbe Entscheidung Wort für Wort wie im Script, mit seinen Grenzen (30 / 50 /
+  90 % der Breite). Gemessen wird mit Schrift und Größe des Default-Styles der Stilvorlage der Grid-Erweiterung, die
+  Breite ist ihr `PlayResX` (ohne Grid-Erweiterung: Arial Bold 23 auf 640). Aegisub nimmt die Breite des geladenen
+  Videos; das passt zur Schriftgröße nur, wenn das Video so breit ist wie das Script. Passt ein Untertitel in eine
+  Zeile, wird er wie im Script einzeilig. Kursiv bleibt an seinen Wörtern; bei mehr oder weniger Zeilen folgen die
+  Zeilen der Position (unten / oben).
+- **Umbruch nach links:** das letzte Wort der ersten Zeile rückt in die zweite; **nach rechts:** das erste Wort der
+  zweiten Zeile rückt in die erste. Nichts passiert, wenn dabei eine Zeile leer würde.
+
+### Stottern – aus `M-Make_stutter.lua` 0.1 (Shadet)
+Verdoppelt den ersten Buchstaben der ausgewählten Untertitel mit Bindestrich: „Hallo“ → „H-Hallo“. Korrigiert
+gegenüber dem Original: Es nimmt den ersten Buchstaben, nicht das erste Byte (Umlaute wurden zerstört), und überspringt
+einen Dialogstrich, Anführungszeichen oder Leerzeichen davor („- Ä-Äh“, „„J-Ja““). Auch per Tastenkürzel.
+
+### Tagworks – aus `tagworks.lua` 0.1 (shadet)
+**Makros → Typeset → Tagworks…** (auch per Tastenkürzel). Dieselben Felder wie im Original: Art (in / out /
+custom), Dauer, Start / Ende, Buchstabe für Buchstabe mit Dauer je Buchstabe, Alpha (FF-00 / 00-FF / custom / none)
+und die Tags des Übergangs (Von / Bis). Die Vorschau zeigt das Ergebnis für die ersten ausgewählten Untertitel; die
+Einstellungen bleiben gespeichert.
+- Das Ergebnis kommt als **Free text** der Grid-Erweiterung in die ASS-Spalte, wie nach einem Klick auf „Free text“:
+  Ausgangspunkt ist der Free text, den der Untertitel schon hat, sonst OOONAs Text so, wie Export ASS ihn schreibt
+  (Kursiv als `{\i1}`, Umbrüche als `\N`), mit den Tags, die schon in der ASS-Spalte stehen. OOONAs Text, die DFXP
+  und die Prüfungen bleiben unverändert. Ändert sich OOONAs Text später, zeigt die Grid-Erweiterung den Free text
+  als veraltet an.
+- Wirkt auf alle ausgewählten Untertitel (Schilder eingeschlossen); ein Untertitel ohne Text wird übersprungen.
+  Ein Schritt für OOONAs Undo. Braucht die Grid-Erweiterung.
+- Zeiten in ms ab dem Start des Untertitels; die Länge des Untertitels kommt aus OOONA.
+- **Dauer je Buchstabe „automatisch“** (Standard; im Original gibt es das nicht): für jede Zeile aus der Dauer und
+  ihrer Zahl an Buchstaben berechnet. Jeder Buchstabe blendet über ein Drittel der Dauer ein, die Starts verteilen
+  sich über den Rest; lägen sie dabei weniger als ein Videobild auseinander, starten sie ein Bild auseinander und
+  blenden über die übrige Zeit ein. Reicht die Dauer nicht einmal für einen Buchstaben pro Bild, sagt es der Hinweis
+  im Dialog (mit der nötigen Dauer). Ohne Haken gilt der eingetragene Wert für alle Zeilen, wie im Original.
+- Korrigiert gegenüber dem Original: Alpha „custom“ endete auf den Start-Tags plus dem End-Alpha; ein Text mit Tags
+  nicht am Anfang wurde leer; ein einzelner Buchstabe teilte durch null.
 
 ## Prüfen
 

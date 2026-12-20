@@ -444,7 +444,238 @@
     return Math.max(1, Math.min(Number(startLine) || 1, SCREEN_LINES - n + 1));
   }
 
-  const api = { keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
+
+  // ---------- subtitles as styled letters (for the macros that move text between lines) ----------
+  // Each letter keeps the elements around it (italic span…), so the new lines are written with the same formatting.
+  // A line is an array of { ch, fmt } (fmt: the outer to inner elements, emptied); a <br> starts a new line.
+  function runsOf(lineHtmls) {
+    const lines = [];
+    for (const html of lineHtmls) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = String(html || '');
+      let cur = [];
+      const walk = (node, fmt) => {
+        for (const n of node.childNodes) {
+          if (n.nodeType === 3) for (const ch of n.data) cur.push({ ch, fmt });
+          else if (n.nodeType === 1 && n.tagName === 'BR') { lines.push(cur); cur = []; }
+          else if (n.nodeType === 1) walk(n, fmt.concat(n.cloneNode(false)));
+        }
+      };
+      walk(tpl.content, []);
+      lines.push(cur);
+    }
+    return lines;
+  }
+  const fmtKey = fmt => fmt.map(e => e.outerHTML).join('');
+  // a line of letters as HTML: runs of the same formatting wrapped in copies of their elements
+  function htmlOf(chars) {
+    let out = '', k = 0;
+    while (k < chars.length) {
+      const key = fmtKey(chars[k].fmt);
+      let text = '';
+      while (k < chars.length && fmtKey(chars[k].fmt) === key) text += chars[k++].ch;
+      const fmt = chars[k - 1].fmt;
+      if (!fmt.length) { out += esc(text); continue; }
+      const top = fmt[0].cloneNode(false);
+      let inner = top;
+      for (const e of fmt.slice(1)) { const c = e.cloneNode(false); inner.appendChild(c); inner = c; }
+      inner.appendChild(document.createTextNode(text));
+      out += top.outerHTML;
+    }
+    return out;
+  }
+  const isWs = ch => /\s/.test(ch);
+  // the words of lines of letters: [{ chars, sep (the letter of the space after it, for its formatting) }]
+  function wordsOfLine(line) {
+    const words = [];
+    let cur = null;
+    for (const c of line) {
+      if (isWs(c.ch)) { if (cur) { cur.sep = cur.sep || c; cur = null; } continue; }
+      if (!cur) { cur = { chars: [], sep: null }; words.push(cur); }
+      cur.chars.push(c);
+    }
+    return words;
+  }
+  const wordText = w => w.chars.map(c => c.ch).join('');
+  // words back to a line of letters, one space between them: formatted as the space that followed the word, else
+  // with the formatting both words share ("wirklich" in italics moved before "nicht": the space is not italic)
+  function lineOfWords(words) {
+    const out = [];
+    words.forEach((w, k) => {
+      if (k) {
+        const prev = words[k - 1];
+        let fmt = prev.sep && prev.sep.fmt;
+        if (!fmt) {
+          const x = prev.chars[prev.chars.length - 1].fmt, y = w.chars[0].fmt;
+          let n = 0;
+          while (n < x.length && n < y.length && x[n].outerHTML === y[n].outerHTML) n++;
+          fmt = x.slice(0, n);
+        }
+        out.push({ ch: ' ', fmt });
+      }
+      out.push(...w.chars);
+    });
+    return out;
+  }
+  const sameLines = (a, b) => a.length === b.length && a.every((x, k) => x === b[k]);
+
+  // ---------- CR/Automatic Line Breaks, cr_linebreak.lua 3.1.1 (lachs0r, Shadet) ----------
+  // The script's decision, word by word, with its magic numbers. measure(text): the width of a text in the style
+  // (Aegisub's text_extents); frameW: the width the limits are taken from (Aegisub: the video's; here the script's
+  // PlayResX, the space the style's font size is in). Returns the words of each new line.
+  const LB_PUNCT = /[.,?:!…„“”]/;
+  function autobreakWords(words, measure, frameW) {
+    const minW = frameW * 0.3, idealW = frameW * 0.5, maxW = frameW * 0.9, bias = 1.25;
+    const len = w => [...w].length;
+    const total = measure(words.join(' '));
+    if (!(total > idealW)) return [words.slice()];
+    let remain = Math.floor(total / maxW + 0.5);
+    const subLines = [];
+    let cur = [], prevLen = 0, prevPunct = false;
+    words.forEach((w, i) => {
+      const curW = measure(cur.join(' ') + ' ' + w);
+      const remainW = measure(words.slice(i).join(' '));
+      const nextW = remainW / remain;
+      const ncr = nextW / curW;
+      const cnr = (curW * bias) / nextW;
+      const punct = LB_PUNCT.test(w), upper = /[A-Z]/.test(w), brace = w.includes('{');
+      if (!brace &&
+          (!(punct && len(w) > 3 && curW < idealW * bias && nextW < minW) || nextW < minW) &&
+          (!(nextW > idealW && curW < idealW) || len(w) < 4) &&
+          !(prevLen < 4 && !prevPunct && curW * bias < idealW && nextW > minW) &&
+          (curW > minW || len(w) < 5) &&
+          (curW > nextW * bias || (curW > nextW / bias && len(w) < 4) || cnr > 1.25 ||
+            (prevPunct && ncr < 1.5 && ncr > 0.5 && nextW * bias < maxW)) &&
+          (nextW > minW / 2.5 && (curW > minW || len(w) < 5)) &&
+          !(prevLen < 4 && upper && curW < idealW) &&
+          ((ncr > 0.45 && ncr < 1.5 && (cnr > 1.25 || len(w) < 4) && nextW > minW / 2) || nextW > minW / 2.5) &&
+          !(nextW > idealW && punct && !(curW * bias > maxW)) &&
+          !(ncr < 1.1 && ncr > 0.9 && len(w) < 4 && !prevPunct && nextW * bias > maxW) &&
+          !(punct && curW * bias < idealW)) {
+        subLines.push(cur);
+        cur = [];
+        remain--;
+      }
+      cur.push(w);
+      if (!brace) { prevLen = len(w); prevPunct = punct; }
+      if (i === words.length - 1) subLines.push(cur);
+    });
+    return subLines;
+  }
+  // a subtitle's lines (HTML) broken again: the new lines' HTML, or null when they stay as they are
+  function autobreakLines(lineHtmls, measure, frameW) {
+    const lines = runsOf(lineHtmls);
+    const words = [];
+    for (const l of lines) words.push(...wordsOfLine(l));
+    if (!words.length) return null;
+    const plan = autobreakWords(words.map(wordText), measure, frameW);
+    let k = 0;
+    const out = plan.filter(ws => ws.length).map(ws => htmlOf(lineOfWords(words.slice(k, k += ws.length))));
+    return sameLines(out, lineHtmls) ? null : out;
+  }
+  // CR/Shift Line Break (Left / Right): the first line break moved by one word (left: the last word of the first line
+  // goes down; right: the first word of the second line goes up), when a word stays on both sides. null: unchanged.
+  function shiftBreakLines(lineHtmls, dir) {
+    const lines = runsOf(lineHtmls);
+    if (lines.length < 2) return null;
+    const a = wordsOfLine(lines[0]), b = wordsOfLine(lines[1]);
+    if (dir < 0 ? a.length < 2 : b.length < 2) return null;
+    if (dir < 0) b.unshift(a.pop()); else a.push(b.shift());
+    const out = [htmlOf(lineOfWords(a)), htmlOf(lineOfWords(b)), ...lines.slice(2).map(htmlOf)];
+    return sameLines(out, lineHtmls) ? null : out;
+  }
+  // Shadet/Make S-Stutter (M-Make_stutter.lua 0.1): the first letter, a hyphen, then the text ("H-Hallo"). Fixed: the
+  // first letter, not the first byte (Ä, Ü…) nor a dialogue dash, quote or space before it ("- H-Hallo", "„H-Hallo").
+  function stutterLines(lineHtmls) {
+    const lines = runsOf(lineHtmls);
+    for (let li = 0; li < lines.length; li++) {
+      const k = lines[li].findIndex(c => /[\p{L}\p{N}]/u.test(c.ch));
+      if (k < 0) continue;
+      const c = lines[li][k];
+      lines[li].splice(k, 0, { ch: c.ch, fmt: c.fmt }, { ch: '-', fmt: c.fmt });
+      return lines.map(htmlOf);
+    }
+    return null;
+  }
+  // a Style line's look for measuring: { font (CSS), scaleX, spacing }; "Arial Bold" as Arial in bold
+  function styleLook(styleLine) {
+    const f = String(styleLine || '').replace(/^Style:\s*/i, '').split(',');
+    let name = (f[1] || 'Arial').trim(), bold = f[7] && f[7].trim() !== '0', italic = f[8] && f[8].trim() !== '0';
+    const m = name.match(/^(.*?)\s+(Bold|Black|Heavy)$/i);
+    if (m) { name = m[1]; bold = true; }
+    return { font: `${italic ? 'italic ' : ''}${bold ? 'bold ' : ''}${Number(f[2]) || 23}px "${name}"`,
+      scaleX: (Number(f[11]) || 100) / 100, spacing: Number(f[13]) || 0 };
+  }
+
+  // ---------- Tagworks (tagworks.lua 0.1, shadet): \t transforms, for the whole line or letter by letter ----------
+  // o: { type: 'in'|'out'|'custom', duration, start, end, letter (bool), letterDur, alpha: 'FF-00'|'00-FF'|'custom'|'none',
+  //      alphaFrom, alphaTo, tagsFrom, tagsTo } (ms); lineMs: the line's length. Returns the new ASS text.
+  // As the script, with three fixes: custom alpha ended on the start tags plus the end alpha (end_tags = start_tags ..),
+  // a line with tags not at its start became empty, and a line of one letter divided by zero. Times are cut to whole
+  // milliseconds as Lua's %d does.
+  // the letters Tagworks gives a transform each: the text without {blocks}, \N, \n, \h
+  const twLetters = text => [...String(text || '').replace(/\{[^}]*\}/g, '').replace(/\\[nNh]/g, '')].length;
+  // a length per letter for a span (ms) and n letters: each letter fades over a third of the span, the starts spread
+  // over the rest; when that puts them closer than a frame, they start one frame apart and each fades over what is
+  // left (unless that is under a frame: then the third stays, and the letters share frames)
+  function twAutoLetterDur(span, n, frameMs) {
+    if (!(span > 0)) return 0;
+    if (n <= 1) return Math.round(span);
+    let l = span / 3;
+    if ((span - l) / (n - 1) < frameMs) {
+      const tight = span - frameMs * (n - 1);
+      if (tight >= frameMs) l = tight;
+    }
+    return Math.round(l);
+  }
+  function tagworks(text, lineMs, o) {
+    text = String(text || '');
+    let startTags = String(o.tagsFrom || ''), endTags = String(o.tagsTo || '');
+    if (o.alpha === 'FF-00') { startTags += '\\alpha&HFF&'; endTags += '\\alpha&H00&'; }
+    else if (o.alpha === '00-FF') { startTags += '\\alpha&H00&'; endTags += '\\alpha&HFF&'; }
+    else if (o.alpha === 'custom') { startTags += `\\alpha&H${o.alphaFrom}&`; endTags += `\\alpha&H${o.alphaTo}&`; }
+    const d = v => Math.trunc(Number(v) || 0);
+    const dur = Number(o.duration) || 0, ldur = Number(o.letterDur) || 0;
+    if (!o.letter) {
+      let s = Number(o.start) || 0, e = Number(o.end) || 0;
+      if (o.type === 'in') { s = 0; e = dur; }
+      if (o.type === 'out') { s = lineMs - dur; e = s + dur; }
+      const block = `{${startTags}\\t(${d(s)},${d(e)},${endTags})}`;
+      if (text[0] === '{' && text.indexOf('}') > 0) {
+        const k = text.indexOf('}') + 1;
+        return text.slice(0, k) + block + text.slice(k);
+      }
+      return block + text;
+    }
+    // the letters: the text without {blocks}, \N, \n, \h
+    const chars = [...text.replace(/\{[^}]*\}/g, '').replace(/\\[nNh]/g, '')];
+    const all = [...text];
+    let td = dur - ldur, step, ls = 0;
+    if (o.type === 'out') ls = lineMs - (td + ldur);
+    if (o.type === 'custom') { ls = Number(o.start) || 0; td = (Number(o.end) || 0) - ls - ldur; }
+    step = chars.length > 1 ? td / (chars.length - 1) : 0;
+    let le = ls + ldur;
+    if (le === 0) le = 1;   // a \t ending at 0 would last to the line's end
+    let out = '', skip = false, inTag = false, skipped = 0;
+    for (let i = 0; i < all.length; i++) {
+      const c = all[i];
+      if (c === '{') { skip = true; inTag = true; }
+      else if (i < all.length - 1 && !inTag && c === '\\' && /[hNn]/.test(all[i + 1])) skip = true;
+      if (skip) {
+        if (c === '}') { skip = false; inTag = false; }
+        else if (i > 0 && !inTag && all[i - 1] === '\\') skip = false;
+        skipped++;
+        out += c;
+        continue;
+      }
+      out += `{${startTags}\\t(${d(ls)},${d(le)},${endTags})}` + chars[i - skipped];
+      ls += step;
+      le = ls + ldur;
+    }
+    return out;
+  }
+
+  const api = { autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
     shiftItems, rowsFor, typoAss, typoString, typoLines, endsIncomplete, ellipsisLines, longSingle, plainOf, encode, decode,
     STYLES, assColor, lineItalic, setLineItalic, isTop, SCREEN_LINES, splitAssColumn, joinAssColumn, assSetStyle };
   root.CRMakrosCore = api;

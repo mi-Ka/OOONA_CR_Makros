@@ -94,6 +94,19 @@
     };
   }
   const withLines = (p, newHtml) => p.set('lines', val(p, 'lines').map((l, k) => (newHtml[k] == null ? l : l.set('text', newHtml[k]))));
+  // new texts for a subtitle's lines (null: unchanged); with another number of lines, the lines are made again (each
+  // keeps the font and alignment of the line at its place, or of the last one) and the rows follow the position
+  function setLineTexts(p, newHtml) {
+    const old = val(p, 'lines');
+    if (newHtml.length === old.size) return withLines(p, newHtml);
+    const last = old.size - 1;
+    const src = newHtml.map((t, k) => { const l = old.get(Math.min(k, last)); return { text: t, align: val(l, 'align'), font: val(l, 'font'), index: 1 }; });
+    p = p.set('lines', linesFrom(p, src));
+    const lines = val(p, 'lines');
+    const first = C.rowsFor(String(val(p, 'vAlign') || 'Bottom'), Number(val(p, 'startLine')) || 0, lines.size);
+    if (Number(val(p, 'startLine')) !== first) p = p.set('startLine', first);
+    return p.set('lines', lines.map((l, i) => (Number(val(l, 'index')) === first + i ? l : l.set('index', first + i))));
+  }
 
   // ---------- the macros: (subtitles, only) -> [{ index, before, after, lines }] ----------
   const MACROS = [
@@ -138,14 +151,65 @@
         return out.sort((a, b) => a.index - b.index);
       },
     },
+    // cr_linebreak.lua 3.1.1 and M-Make_stutter.lua 0.1: on the selected subtitles only (as in Aegisub)
+    {
+      id: 'linebreak', name: 'Automatische Zeilenumbrüche', selOnly: true, direct: true,
+      desc: 'Bricht die ausgewählten Untertitel neu um (Breite gemessen mit Schrift und Auflösung der Stilvorlage). Ein Untertitel, der in eine Zeile passt, wird einzeilig.',
+      run(subs, only) {
+        const m = lineMeasure();
+        return linesMacro(subs, only, s => C.autobreakLines(s.html, m.measure, m.resX));
+      },
+    },
+    {
+      id: 'shiftL', name: 'Umbruch nach links', selOnly: true, direct: true,
+      desc: 'Das letzte Wort der ersten Zeile rückt in die zweite.',
+      run: (subs, only) => linesMacro(subs, only, s => C.shiftBreakLines(s.html, -1)),
+    },
+    {
+      id: 'shiftR', name: 'Umbruch nach rechts', selOnly: true, direct: true,
+      desc: 'Das erste Wort der zweiten Zeile rückt in die erste.',
+      run: (subs, only) => linesMacro(subs, only, s => C.shiftBreakLines(s.html, 1)),
+    },
+    {
+      id: 'stutter', name: 'Stottern (S-Stottern)', selOnly: true, direct: true,
+      desc: 'Verdoppelt den ersten Buchstaben mit Bindestrich („H-Hallo“), auch nach „- “ oder „„“.',
+      run: (subs, only) => linesMacro(subs, only, s => C.stutterLines(s.html)),
+    },
   ];
+  // a macro that gives each selected subtitle new lines (the whole list; their number may change)
+  function linesMacro(subs, only, fn) {
+    const out = [];
+    for (const s of subs) {
+      if (only && !only.has(s.index)) continue;
+      let lines;
+      try { lines = fn(s); } catch (e) { out.push({ index: s.index, before: s.plain, error: true }); continue; }
+      if (lines) out.push({ index: s.index, id: s.id, before: s.plain, lines, after: C.plainOf(lines) });
+    }
+    return out;
+  }
+  // the width of a text in the template's Default style (Aegisub's text_extents), and the script's width: the
+  // line-break limits are taken from it (Aegisub: from the video's width; the font size is in PlayResX's space)
+  let measureCache = null;
+  function lineMeasure() {
+    const core = gridCore();
+    let tpl = '';
+    try { tpl = core && typeof core.assTemplateText === 'function' ? String(core.assTemplateText() || '') : ''; } catch (e) { /* */ }
+    if (measureCache && measureCache.tpl === tpl) return measureCache;
+    const st = (tpl.match(/^Style:\s*Default,.*$/mi) || [])[0] ||
+      'Style: Default,Arial Bold,23,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,2.5,0,2,20,20,20,1';
+    const resX = Number((tpl.match(/^PlayResX:\s*(\d+)/mi) || [])[1]) || 640;
+    const look = C.styleLook(st), ctx = document.createElement('canvas').getContext('2d');
+    ctx.font = look.font;
+    const measure = t => ctx.measureText(t).width * look.scaleX + look.spacing * [...t].length;
+    return (measureCache = { tpl, measure, resX });
+  }
 
   function compute(macro, onlySel) {
     const c = table();
     if (!c) return { error: 'Die Untertitelliste von OOONA wurde nicht gefunden (Tabellen-Panel ausgeblendet?).' };
     const fps = projectFps(c.props.project);
     const subs = arr(c.props.project.getIn(['subtitles', 'paragraphs'])).map(p => info(p, fps));
-    return { changes: macro.run(subs, onlySel ? selected(c.props) : null, macro.option ? optionValue(macro) : undefined) };
+    return { changes: macro.run(subs, onlySel || macro.selOnly ? selected(c.props) : null, macro.option ? optionValue(macro) : undefined) };
   }
 
   // the changes as one OOONA action, on the project as it is now (by subtitle id)
@@ -160,7 +224,7 @@
       const x = want.get(String(val(p, 'id') || ''));
       if (!x) return p;
       n++;
-      return withLines(p, x.lines).set('lastUpdateTime', now);
+      return setLineTexts(p, x.lines).set('lastUpdateTime', now);
     });
     if (!n) return 0;
     const a = document.activeElement;
@@ -281,6 +345,26 @@
 #crx-makros .pov label{display:block;margin:3px 0}
 #crx-makros .pov .bar{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
 #crx-makros .pov .ok{background:#13616b;border-color:#3ec1d3}
+#crx-makros .tw{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,94vw);max-height:86vh;overflow:auto;
+  background:#23272b;border:1px solid #4a5056;border-radius:6px;box-shadow:0 6px 30px #000c;padding:12px 14px}
+#crx-makros .tw.on{display:block}
+#crx-makros .tw h3{margin:0 0 4px;font-size:15px;color:#fff}
+#crx-makros .tw .d{color:#9aa;font-size:12px;margin:8px 0 4px}
+#crx-makros .tw .r{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:3px 0}
+#crx-makros .tw .r span{display:inline-flex;gap:5px;align-items:center}
+#crx-makros .tw input[type=number],#crx-makros .tw input[type=text],#crx-makros .tw select{background:#15181b;color:#e8e8e8;border:1px solid #4a5056;
+  border-radius:3px;padding:2px 5px;font:inherit}
+#crx-makros .tw input[type=number]{width:5.5em}
+#crx-makros .tw input.hx{width:3em}
+#crx-makros .tw input.tg{width:15em;font-family:Consolas,monospace}
+#crx-makros .tw .prev{margin-top:8px;border:1px solid #3a3f44;border-radius:4px;padding:6px;max-height:9em;overflow:auto;font:12px Consolas,monospace;word-break:break-all}
+#crx-makros .tw .prev .n{color:#9aa;font-family:"Segoe UI",sans-serif}
+#crx-makros .tw .prev .new{color:#9d9;margin-bottom:4px}
+#crx-makros .tw .prev .old{color:#e0a23e}
+#crx-makros .tw .bar{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+#crx-makros .tw .hint{margin-top:6px;font-size:12px;color:#9aa}
+#crx-makros .tw .hint.bad{color:#e0a23e}
+#crx-makros .tw .ok{background:#13616b;border-color:#3ec1d3}
 </style>
 <div class="menu"></div><div class="toast"></div>
 <div class="keys"><div class="hd"><b>Tastenkürzel</b><button class="rst" title="Alle Tasten auf den Standard zurücksetzen">Standard</button><button class="x" title="Schließen">✕</button></div>
@@ -289,6 +373,22 @@ Untertiteltext nur Tasten mit Strg oder Alt und F-Tasten. Strg+C / Strg+X wirken
 Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
 <div class="tbl"></div>
 <div class="leg"><span style="color:#f3c27a">■ ersetzt eine OOONA-Taste</span><span style="color:#ff8a80">■ auch in der Grid-Erweiterung belegt (beide reagieren)</span></div></div>
+<div class="tw"><h3>Tagworks</h3>
+<div class="d">Übergangsart und Dauer in ms (Start / Ende nur bei „custom“)</div>
+<div class="r"><span>Art <select data-o="type"><option>in</option><option>out</option><option>custom</option></select></span>
+<span>Dauer <input type="number" data-o="duration" step="1"></span>
+<span class="cust">Start <input type="number" data-o="start" step="1"> Ende <input type="number" data-o="end" step="1"></span></div>
+<div class="r"><label><input type="checkbox" data-o="letter"> Buchstabe für Buchstabe</label>
+<span>Dauer je Buchstabe <input type="number" data-o="letterDur" step="1">
+<label title="Aus der Dauer und der Zahl der Buchstaben jeder Zeile berechnet"><input type="checkbox" data-o="letterAuto"> automatisch</label></span></div>
+<div class="d">Alpha (Von / Bis nur bei „custom“)</div>
+<div class="r"><span>Alpha <select data-o="alpha"><option>FF-00</option><option>00-FF</option><option>custom</option><option>none</option></select></span>
+<span class="acust">Von <input type="text" class="hx" data-o="alphaFrom"> Bis <input type="text" class="hx" data-o="alphaTo"></span></div>
+<div class="d">Tags des Übergangs</div>
+<div class="r"><span>Von <input type="text" class="tg" data-o="tagsFrom" placeholder="\\fscx120\\blur3"></span>
+<span>Bis <input type="text" class="tg" data-o="tagsTo" placeholder="\\fscx100\\blur0"></span></div>
+<div class="hint"></div><div class="prev"></div>
+<div class="bar"><button class="cancel">Abbrechen</button><button class="ok">Transform</button></div></div>
 <div class="pov"><h3>Einfügen und überschreiben</h3><div class="d"></div>
 <label><input type="checkbox" data-f="text"> Text (mit Kursiv und Zeilen)</label>
 <label><input type="checkbox" data-f="start"> Startzeit</label>
@@ -314,6 +414,8 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     '<button data-s="1" title="Den ausgewählten Untertiteln einen Style der CR-DE-Vorlage geben (Farbe, Position, Kursiv)">Set Styles…</button>' +
     '<div class="sec">Prüfen</div>' +
     '<button data-p="long" title="Einzeilige Untertitel mit vielen Zeichen auflisten (ändert das Projekt nicht)">Lange einzeilige Zeilen</button>' +
+    '<div class="sec">Typeset</div>' +
+    '<button data-tw="1" title="\\t-Übergänge (Einblenden, Ausblenden, Buchstabe für Buchstabe); das Ergebnis kommt als Free text in die ASS-Spalte">Tagworks…</button>' +
     '<div class="sec">Einstellungen</div>' +
     '<button data-keys="1" title="Makros, Styles und Kopieren / Einfügen auf eigene Tasten legen">Tastenkürzel…</button>';
   const only = menu.querySelector('.only');
@@ -375,6 +477,7 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     if (e.target.closest('[data-p="long"]')) { ui.classList.remove('open'); openCheck(); }
     if (e.target.closest('[data-s]')) { ui.classList.remove('open'); openStyles(); }
     if (e.target.closest('[data-keys]')) { ui.classList.remove('open'); openKeys(); }
+    if (e.target.closest('[data-tw]')) openTagworks();
   });
   dlg.querySelector('.list').addEventListener('click', e => {
     const tr = e.target.closest('tr[data-i]');
@@ -847,6 +950,158 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     else if (e.key === 'Enter') { e.preventDefault(); runPasteOver(); }
   });
 
+
+  // ---------- Tagworks: its result as the grid's "Free text" (the whole ASS line in the ASS column) ----------
+  // The line it starts from: the free line the subtitle has, else the grid's own start of one (Free text button):
+  // the column's leading tags and OOONA's text as Export ASS writes it. The free line gets the fingerprint of OOONA's
+  // text (the grid shows it out of date when OOONA's text changes later). OOONA's text, the DFXP and the checks stay.
+  const tw = ui.querySelector('.tw');
+  const TW_DEFAULT = { type: 'in', duration: 0, start: 0, end: 0, letter: true, letterDur: 0, letterAuto: true, alpha: 'FF-00', alphaFrom: '00',
+    alphaTo: '00', tagsFrom: '', tagsTo: '' };
+  // FNV-1a of OOONA's plain text, as the grid's ooonaFingerprint
+  function fingerprint(lines) {
+    const t = document.createElement('template');
+    const text = arr(lines).slice().sort((a, b) => (Number(val(a, 'index')) || 0) - (Number(val(b, 'index')) || 0))
+      .map(l => { t.innerHTML = String(val(l, 'text') || '').replace(/<br\s*\/?>/gi, ' '); return t.content.textContent; })
+      .join(' ').replace(/\s+/g, ' ').trim();
+    let x = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) { x ^= text.charCodeAt(i); x = Math.imul(x, 0x01000193) >>> 0; }
+    return x.toString(16).padStart(8, '0');
+  }
+  const isFreeMain = s => !!s && !/^(\{[^{}]*\}\s*)+$/.test(s) && !(s[0] === '\\' && !/[{}]/.test(s));
+  // the selected subtitles with the line each starts from: [{ p, index, ms, from, free, col }]
+  function twTargets() {
+    const core = gridCore();
+    if (!core) return { error: 'Tagworks braucht die Grid-Erweiterung (ihre ASS-Spalte und ihren ASS-Export).' };
+    const c = table();
+    if (!c) return { error: 'Die Untertitelliste von OOONA wurde nicht gefunden.' };
+    const paras = selectedParas(c);
+    if (!paras.length) return { error: 'Keine Untertitel ausgewählt.' };
+    const project = c.props.project, key = assKeyOf(project);
+    const part = project.setIn(['subtitles', 'paragraphs'], project.getIn(['subtitles', 'paragraphs']).clear().push(...paras));
+    const built = core.buildAss(part, core.assTemplateText(), null, {});
+    return { list: paras.map(p => {
+      const index = val(p, 'index'), col = C.splitAssColumn(key ? String(val(val(p, 'fields'), key) || '') : '');
+      const free = isFreeMain(col.main);
+      let lead = free ? '' : String(col.main || '');
+      if (lead && lead[0] === '\\') lead = '{' + lead + '}';
+      const inf = built.info && built.info.get(index);
+      const from = free ? col.main : lead + ((inf && inf.body) || '');
+      const ms = Math.round(((Number(val(p, 'end')) || 0) - (Number(val(p, 'start')) || 0)) * 1000);
+      return { p, index, ms, from, free, col };
+    }) };
+  }
+  function twRead() {
+    const o = {};
+    tw.querySelectorAll('[data-o]').forEach(el => {
+      const k = el.dataset.o;
+      o[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Math.round(Number(el.value) || 0) : el.value.trim();
+    });
+    return o;
+  }
+  // letter by letter: how far apart the letters start, against the length of a frame (a step under one frame shows
+  // several letters at once; no length per letter: each one appears at once, without a fade)
+  const frameMs = () => { const core = gridCore(); return 1000 / ((core && core.state && core.state.rules && core.state.rules.fps) || 24000 / 1001); };
+  // the settings for one subtitle: with "automatisch", its own length per letter (from its number of letters)
+  function twFor(o, t) {
+    if (!o.letter || !o.letterAuto || !t || !t.from) return o;
+    const span = o.type === 'custom' ? o.end - o.start : o.duration;
+    return Object.assign({}, o, { letterDur: C.twAutoLetterDur(span, C.twLetters(t.from), frameMs()) });
+  }
+  function twHint(o, t) {
+    const el = tw.querySelector('.hint');
+    el.textContent = '';
+    el.classList.remove('bad');
+    const inp = tw.querySelector('[data-o="letterDur"]');
+    inp.disabled = !!o.letterAuto;
+    if (!o.letter || !t) return;
+    o = twFor(o, t);
+    if (o.letterAuto) inp.value = o.letterDur;
+    const letters = C.twLetters(t.from), frame = frameMs();
+    const span = o.type === 'custom' ? o.end - o.start : o.duration;
+    const step = letters > 1 ? (span - o.letterDur) / (letters - 1) : 0;
+    const msgs = [`#${t.index}: ${letters} Buchstaben, alle ${Math.round(step)} ms einer, je ${o.letterDur} ms Überblendung (ein Bild = ${Math.round(frame)} ms)`];
+    if (o.letterAuto) msgs.push('jede Zeile bekommt ihren eigenen Wert');
+    let bad = false;
+    if (letters > 1 && step < frame) {
+      bad = true;
+      msgs.push(`also ${Math.round(frame / Math.max(step, 0.001))} pro Bild: sie erscheinen fast gleichzeitig. Für einen pro Bild: Dauer ≥ ${Math.ceil(frame * letters)} ms`);
+    }
+    if (o.letterDur <= 0) { bad = true; msgs.push('Dauer je Buchstabe 0: jeder Buchstabe erscheint ohne Überblendung'); }
+    if (span < o.letterDur) { bad = true; msgs.push('die Dauer ist kürzer als die Dauer je Buchstabe'); }
+    el.textContent = msgs.join(' · ');
+    el.classList.toggle('bad', bad);
+  }
+  function twPreview() {
+    const o = twRead(), r = twTargets(), box = tw.querySelector('.prev'), ok = tw.querySelector('.ok');
+    tw.querySelector('.cust').style.opacity = o.type === 'custom' ? 1 : .45;
+    tw.querySelector('.acust').style.opacity = o.alpha === 'custom' ? 1 : .45;
+    if (r.error) { box.innerHTML = `<div class="old">${h(r.error)}</div>`; ok.disabled = true; return; }
+    const n = r.list.filter(t => t.from).length;
+    twHint(o, r.list.find(t => t.from));
+    box.innerHTML = r.list.slice(0, 3).map(t => `<div class="n">#${t.index} (${t.ms} ms)${t.free ? ' – Free text' : ''}</div>` +
+      (t.from ? `<div class="new">${h(C.tagworks(t.from, t.ms, twFor(o, t)))}</div>` : '<div class="old">ohne Text: übersprungen</div>')).join('') +
+      (r.list.length > 3 ? `<div class="n">… und ${r.list.length - 3} weitere</div>` : '');
+    ok.disabled = !n;
+    ok.textContent = `Transform (${n} Untertitel, 1× Undo)`;
+  }
+  function openTagworks() {
+    ui.classList.remove('open');
+    const o = Object.assign({}, TW_DEFAULT, prefs.tagworks);
+    tw.querySelectorAll('[data-o]').forEach(el => {
+      const v = o[el.dataset.o];
+      if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+    });
+    tw.classList.add('on');
+    twPreview();
+    tw.querySelector('[data-o="duration"]').focus();
+  }
+  function runTagworks() {
+    const o = twRead();
+    prefs.tagworks = o;
+    savePrefs();
+    const r = twTargets();
+    if (r.error) return toast(r.error, true);
+    const c = table();
+    ensureWorkMode();
+    const key = ensureAssColumn(c);
+    if (!key) return toast('Die ASS-Spalte ließ sich nicht anlegen.', true);
+    const want = new Map(r.list.filter(t => t.from).map(t => [t.index, t]));
+    const now = new Date().toISOString();
+    let n = 0;
+    const next = table().props.project.getIn(['subtitles', 'paragraphs']).map(p => {
+      const t = want.get(val(p, 'index'));
+      if (!t) return p;
+      const col = Object.assign({}, t.col, { main: C.tagworks(t.from, t.ms, twFor(o, t)), fp: t.free && t.col.fp ? t.col.fp : fingerprint(val(p, 'lines')) });
+      const v = C.joinAssColumn(col), fields = val(p, 'fields');
+      n++;
+      return (fields ? p.set('fields', fields.set(key, v)) : p.set('fields', p.toMap().clear().set(key, v))).set('lastUpdateTime', now);
+    });
+    tw.classList.remove('on');
+    if (!n) return toast('Nichts zu ändern.', true);
+    const a = document.activeElement;
+    if (a && a !== document.body && !ui.contains(a)) a.blur();
+    table().props.fire('ACTIONS/SET_PARAGRAPHS', {}, undefined, { paragraphs: next });
+    toast(`Tagworks auf ${n} Untertitel angewendet (Free text, 1× Undo).`);
+  }
+  tw.addEventListener('input', twPreview);
+  tw.addEventListener('change', twPreview);
+  tw.querySelector('.cancel').addEventListener('click', () => tw.classList.remove('on'));
+  tw.querySelector('.ok').addEventListener('click', runTagworks);
+  tw.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Escape') tw.classList.remove('on');
+    else if (e.key === 'Enter' && e.target.tagName !== 'SELECT') { e.preventDefault(); if (!tw.querySelector('.ok').disabled) runTagworks(); }
+  });
+
+  // a macro by its key: applied to the selected subtitles at once (one Undo step), without the preview
+  function runDirect(m) {
+    const r = compute(m, true);
+    if (r.error) { toast(r.error, true); return; }
+    const ch = r.changes.filter(x => x.lines), bad = r.changes.length - ch.length;
+    const n = ch.length ? apply(ch) : 0;
+    toast(`${m.name}: ${n ? n + ' Untertitel geändert' : 'nichts zu ändern'}` + (bad ? `, ${bad} übersprungen` : '') + '.', !n);
+  }
   // ---------- shortcuts ----------
   // Every action of the extension on keys of one's own (prefs.keys: id -> combos; nothing stored = the defaults)
   const keysEl = ui.querySelector('.keys'), keysTbl = keysEl.querySelector('.tbl');
@@ -860,7 +1115,8 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     { sec: 'Styles (auf die ausgewählten Untertitel)' },
     ...C.STYLES.map(st => ({ id: 'style:' + st.name, label: st.name, keys: [], run: () => { const r = applyStyle(st); toast(r.msg, r.bad); } })),
     { sec: 'Makros und Fenster' },
-    ...MACROS.map(m => ({ id: 'macro:' + m.id, label: m.name + '…', keys: [], run: () => openDialog(m) })),
+    ...MACROS.map(m => ({ id: 'macro:' + m.id, label: m.name + (m.direct ? '' : '…'), keys: [], run: () => (m.direct ? runDirect(m) : openDialog(m)) })),
+    { id: 'macro:tagworks', label: 'Tagworks…', keys: [], run: openTagworks },
     { id: 'panel:styles', label: 'Set Styles öffnen / schließen', keys: [], run: () => (sty.classList.contains('on') ? sty.classList.remove('on') : openStyles()) },
     { id: 'panel:long', label: 'Lange einzeilige Zeilen öffnen / schließen', keys: [], run: () => (chk.classList.contains('on') ? closeCheck() : openCheck()) },
     { id: 'panel:keys', label: 'Tastenkürzel öffnen / schließen', keys: [], run: () => (keysEl.classList.contains('on') ? keysEl.classList.remove('on') : openKeys()) },
@@ -1023,7 +1279,7 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
   const place = () => {
     const there = !!document.querySelector(LIST);
     if (there && !ui.isConnected) document.body.appendChild(ui);
-    else if (!there && ui.isConnected && !dlg.classList.contains('on') && !chk.classList.contains('on') && !sty.classList.contains('on') && !keysEl.classList.contains('on') && !pov.classList.contains('on')) ui.remove();
+    else if (!there && ui.isConnected && !dlg.classList.contains('on') && !chk.classList.contains('on') && !sty.classList.contains('on') && !keysEl.classList.contains('on') && !pov.classList.contains('on') && !tw.classList.contains('on')) ui.remove();
   };
   setInterval(place, 1000);
   place();
