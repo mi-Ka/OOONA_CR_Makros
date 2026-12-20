@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.9.0
+# OOONA CR-Makros (Aegisub) – 0.9.1
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
@@ -194,6 +194,15 @@ Alle ohne voreingestellte Taste (im Tastenkürzel-Fenster selbst vergeben), ein 
 - **1 Bild früher / später:** verschiebt Start und Ende der ausgewählten Untertitel um ein Bild; **ab Auswahl** auch
   alle folgenden. Nichts geschieht, wenn ein Untertitel vor 0 anfinge oder einem nicht verschobenen Untertitel
   derselben Spur näher als 2 Bilder käme (oder ihn überlappte); die Meldung nennt ihn.
+
+## Rechtsklick im Grid
+Rechtsklick auf eine Zeile der Grid-Liste öffnet ein Menü: Kopieren, Ausschneiden, Einfügen, Einfügen und
+überschreiben…, Einfügen am Videobild, Duplizieren, Zusammenführen, 1 Bild früher / später, Löschen (OOONAs eigenes,
+mit seiner Rückfrage). Rechts stehen die im Tastenkürzel-Fenster vergebenen Tasten.
+- Ist die angeklickte Zeile nicht ausgewählt, wird sie es; in einer Mehrfachauswahl bleibt die Auswahl.
+- Was gerade nicht geht, ist grau (der Tooltip sagt warum), z. B. Zusammenführen bei nur einer Zeile.
+- Einfügen aus dem Menü liest die Zwischenablage selbst: Chrome fragt beim ersten Mal, ob OOONA sie lesen darf.
+- **Umschalt+Rechtsklick** zeigt das normale Browser-Menü. Im Textfeld bleibt der normale Rechtsklick.
 
 ## Erweiterter Free text
 **Makros → Einstellungen → Erweiterter Free text** (Haken, an als Standard). Klickt man in das Tag-Feld der

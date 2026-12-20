@@ -1654,6 +1654,76 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
   window.addEventListener('mousemove', e => { if (xfDrag !== null) xfSelect(xfDrag, xfOffset(e.clientX, e.clientY)); });
   window.addEventListener('mouseup', () => { xfDrag = null; });
 
+  // ---------- right click on a row of the grid's list (#cr-grid tr[data-i]): the line functions. Shift+right click:
+  // the browser's own menu. The grid has no menu of its own there; it is not changed.
+  const cm = document.createElement('div');
+  cm.id = 'crx-ctx';
+  cm.innerHTML = `<style>
+#crx-ctx{position:fixed;z-index:2147483001;display:none;min-width:250px;background:#23272b;border:1px solid #4a5056;border-radius:5px;
+  padding:4px 0;box-shadow:0 6px 20px #000c;font:13px "Segoe UI",Tahoma,sans-serif;color:#e8e8e8;user-select:none}
+#crx-ctx .it{display:flex;gap:16px;padding:4px 12px;cursor:default;white-space:nowrap}
+#crx-ctx .it span{flex:1}
+#crx-ctx .it kbd{font:inherit;color:#9aa}
+#crx-ctx .it:hover{background:#13616b}
+#crx-ctx .it.dis{color:#6b7378}
+#crx-ctx .it.dis:hover{background:none}
+#crx-ctx hr{border:0;border-top:1px solid #3a3f44;margin:4px 0}
+</style><div class="list"></div>`;
+  const cmList = cm.querySelector('.list');
+  const CTX = [
+    { a: 'copy', label: 'Kopieren' }, { a: 'cut', label: 'Ausschneiden' }, { a: 'paste', label: 'Einfügen' },
+    { a: 'pasteOver', label: 'Einfügen und überschreiben…' }, { a: 'pasteVideo', label: 'Einfügen am Videobild' }, '-',
+    { a: 'line:dup', label: 'Duplizieren' }, { a: 'line:merge', label: 'Zusammenführen', min: 2 }, '-',
+    { a: 'shift:selBack', label: '1 Bild früher' }, { a: 'shift:selFwd', label: '1 Bild später' }, '-',
+    { a: 'delete', label: 'Löschen' },
+  ];
+  const cmClose = () => { cm.style.display = 'none'; };
+  function cmOpen(x, y) {
+    const c = table(), n = c ? selected(c.props).size : 0, grid = !!gridCore();
+    cmList.innerHTML = CTX.map(it => {
+      if (it === '-') return '<hr>';
+      let why = '';
+      if (!c) why = 'Die Untertitelliste von OOONA wurde nicht gefunden.';
+      else if (it.min && n < it.min) why = `Mindestens ${it.min} Untertitel auswählen.`;
+      else if (!grid && /^(copy|cut|paste|pasteOver|pasteVideo|line:dup)$/.test(it.a)) why = NO_GRID;
+      const k = it.a !== 'delete' && actionById.has(it.a) ? actionKeys(it.a)[0] : null;
+      return `<div class="it${why ? ' dis' : ''}" data-a="${h(it.a)}"${why ? ` title="${h(why)}"` : ''}><span>${h(it.label)}</span>` +
+        `<kbd>${k ? h(C.keyLabel(k)) : ''}</kbd></div>`;
+    }).join('');
+    if (!cm.isConnected) document.body.appendChild(cm);
+    cm.style.display = 'block';
+    const w = cm.offsetWidth, hh = cm.offsetHeight;
+    cm.style.left = Math.max(4, Math.min(x, innerWidth - w - 4)) + 'px';
+    cm.style.top = Math.max(4, Math.min(y, innerHeight - hh - 4)) + 'px';
+  }
+  document.addEventListener('contextmenu', e => {
+    if (e.shiftKey) return;
+    const row = e.target.closest && e.target.closest('#cr-grid tr[data-i]');
+    if (!row || isField(e.target) || e.target.isContentEditable) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const i = Number(row.dataset.i), c = table();
+    if (c && !selected(c.props).has(i)) select(i);   // the row clicked, unless it is in the selection
+    setTimeout(() => cmOpen(e.clientX, e.clientY), 0);
+  }, true);
+  cm.addEventListener('mousedown', e => e.preventDefault());   // the focus stays (and OOONA's list keeps its selection)
+  cm.addEventListener('click', e => {
+    const it = e.target.closest('.it');
+    if (!it || it.classList.contains('dis')) return;
+    cmClose();
+    const id = it.dataset.a;
+    if (id === 'delete') { const c = table(); if (c) c.props.fire('ACTIONS/DELETE_PARAGRAPH', null); return; }
+    const a = actionById.get(id);
+    try {
+      if (a.paste) readAndPaste(a.paste, false);
+      else a.run();
+    } catch (err) { console.warn('[cr-makros] ' + id, err); toast('Fehler: ' + (err.message || err), true); }
+  });
+  document.addEventListener('mousedown', e => { if (cm.style.display !== 'none' && !cm.contains(e.target)) cmClose(); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && cm.style.display !== 'none') { cmClose(); e.stopPropagation(); } }, true);
+  window.addEventListener('blur', cmClose);
+  window.addEventListener('resize', cmClose);
+
   // updates (bridge.js → update-worker.js): a newer signed version on GitHub shows "Update x.y.z" next to "Makros"
   const upd = ui.querySelector('.upd');
   const ask = what => new Promise(resolve => {
