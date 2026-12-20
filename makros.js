@@ -246,8 +246,57 @@
 #crx-makros .sty .bd{color:#8a9;font-size:11px}
 #crx-makros .sty .res{margin-top:6px;color:#9d9;font-size:12px;min-height:1.2em}
 #crx-makros .sty .res.bad{color:#e0a23e}
+#crx-makros .keys{display:none;position:absolute;bottom:30px;left:0;width:560px;max-width:92vw;max-height:78vh;flex-direction:column;
+  background:#23272bf2;border:1px solid #4a5056;border-radius:6px;box-shadow:0 4px 20px #000b;padding:6px 8px 8px}
+#crx-makros .keys.on{display:flex}
+#crx-makros .keys .hd{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+#crx-makros .keys .hd b{flex:1;color:#fff;font-weight:600}
+#crx-makros .keys .hd button{padding:0 7px}
+#crx-makros .keys .d{color:#9aa;font-size:12px;margin-bottom:6px}
+#crx-makros .keys .tbl{overflow:auto;flex:1;border:1px solid #3a3f44;border-radius:4px}
+#crx-makros .keys table{border-collapse:collapse;width:100%}
+#crx-makros .keys td{border-bottom:1px solid #33383d;padding:3px 6px;vertical-align:middle}
+#crx-makros .keys td.l{width:45%}
+#crx-makros .keys tr.sec td{color:#778;font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding-top:8px}
+#crx-makros .keys .kc{display:inline-flex;align-items:center;gap:4px;margin:1px 4px 1px 0;padding:1px 6px;border:1px solid #555c63;
+  border-radius:3px;background:#15181b;font-size:12px}
+#crx-makros .keys .kc i{font-style:normal;color:#888;cursor:pointer}
+#crx-makros .keys .kc i:hover{color:#ff8a80}
+#crx-makros .keys .kc.oo{border-color:#e0a23e;color:#f3c27a}
+#crx-makros .keys .kc.gr{border-color:#d9534f;color:#ff8a80}
+#crx-makros .keys .ka{padding:0 7px;font-size:12px}
+#crx-makros .keys .ka.wait{background:#13616b;border-color:#3ec1d3}
+#crx-makros .keys .ka.taken{background:#5c1f1f;border-color:#d9534f}
+#crx-makros .keys .leg{color:#9aa;font-size:11px;margin-top:6px}
+#crx-makros .keys .leg span{margin-right:12px}
+#crx-makros .toast{position:absolute;bottom:34px;left:0;white-space:nowrap;background:#23272bf2;border:1px solid #4a5056;border-radius:5px;
+  padding:4px 10px;color:#9d9;pointer-events:none;opacity:0;transition:opacity .2s}
+#crx-makros .toast.on{opacity:1}
+#crx-makros .toast.bad{color:#e0a23e}
+#crx-makros .pov{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,92vw);
+  background:#23272b;border:1px solid #4a5056;border-radius:6px;box-shadow:0 6px 30px #000c;padding:12px 14px}
+#crx-makros .pov.on{display:block}
+#crx-makros .pov h3{margin:0 0 4px;font-size:15px;color:#fff}
+#crx-makros .pov .d{color:#9aa;font-size:12px;margin-bottom:8px}
+#crx-makros .pov label{display:block;margin:3px 0}
+#crx-makros .pov .bar{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+#crx-makros .pov .ok{background:#13616b;border-color:#3ec1d3}
 </style>
-<div class="menu"></div>
+<div class="menu"></div><div class="toast"></div>
+<div class="keys"><div class="hd"><b>Tastenkürzel</b><button class="rst" title="Alle Tasten auf den Standard zurücksetzen">Standard</button><button class="x" title="Schließen">✕</button></div>
+<div class="d">+ klicken, dann die Taste drücken (Esc: abbrechen). Die Tasten wirken, solange eine Aufgabe offen ist; beim Schreiben im
+Untertiteltext nur Tasten mit Strg oder Alt und F-Tasten. Strg+C / Strg+X wirken dort nur, wenn kein Text markiert ist,
+Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
+<div class="tbl"></div>
+<div class="leg"><span style="color:#f3c27a">■ ersetzt eine OOONA-Taste</span><span style="color:#ff8a80">■ auch in der Grid-Erweiterung belegt (beide reagieren)</span></div></div>
+<div class="pov"><h3>Einfügen und überschreiben</h3><div class="d"></div>
+<label><input type="checkbox" data-f="text"> Text (mit Kursiv und Zeilen)</label>
+<label><input type="checkbox" data-f="start"> Startzeit</label>
+<label><input type="checkbox" data-f="end"> Endzeit</label>
+<label><input type="checkbox" data-f="place"> Position, Spur und FO (Style)</label>
+<label><input type="checkbox" data-f="speaker"> Sprecher</label>
+<label><input type="checkbox" data-f="ass"> ASS-Spalte (Typeset-Tags, eigener Style)</label>
+<div class="bar"><button class="cancel">Abbrechen</button><button class="ok">Überschreiben (1× Undo)</button></div></div>
 <button class="main" title="Aegisub-Makros (OOONA CR-Makros)">Makros</button><button class="upd"></button>
 <div class="dlg"><h3></h3><div class="d"></div><div class="opt"></div><div class="list"></div>
 <div class="bar"><span class="msg"></span><button class="cancel">Abbrechen</button><button class="ok">Anwenden (1× Undo)</button></div></div>
@@ -264,7 +313,9 @@
     `<label><input type="checkbox" class="only"${prefs.onlySel ? ' checked' : ''}> Nur ausgewählte Untertitel</label>` +
     '<button data-s="1" title="Den ausgewählten Untertiteln einen Style der CR-DE-Vorlage geben (Farbe, Position, Kursiv)">Set Styles…</button>' +
     '<div class="sec">Prüfen</div>' +
-    '<button data-p="long" title="Einzeilige Untertitel mit vielen Zeichen auflisten (ändert das Projekt nicht)">Lange einzeilige Zeilen</button>';
+    '<button data-p="long" title="Einzeilige Untertitel mit vielen Zeichen auflisten (ändert das Projekt nicht)">Lange einzeilige Zeilen</button>' +
+    '<div class="sec">Einstellungen</div>' +
+    '<button data-keys="1" title="Makros, Styles und Kopieren / Einfügen auf eigene Tasten legen">Tastenkürzel…</button>';
   const only = menu.querySelector('.only');
   only.addEventListener('change', () => { prefs.onlySel = only.checked; savePrefs(); });
 
@@ -323,6 +374,7 @@
     if (b) openDialog(MACROS.find(m => m.id === b.dataset.m));
     if (e.target.closest('[data-p="long"]')) { ui.classList.remove('open'); openCheck(); }
     if (e.target.closest('[data-s]')) { ui.classList.remove('open'); openStyles(); }
+    if (e.target.closest('[data-keys]')) { ui.classList.remove('open'); openKeys(); }
   });
   dlg.querySelector('.list').addEventListener('click', e => {
     const tr = e.target.closest('tr[data-i]');
@@ -540,9 +592,14 @@
   sty.querySelector('.grid').addEventListener('click', e => {
     const b = e.target.closest('[data-k]');
     if (!b) return;
-    const st = C.STYLES[Number(b.dataset.k)], t = styleTargets(), c = table();
-    styRes.classList.remove('bad');
-    if (!t || !c || !t.subs.length) { styRes.textContent = 'Keine Untertitel ausgewählt.'; styRes.classList.add('bad'); return; }
+    const r = applyStyle(C.STYLES[Number(b.dataset.k)]);
+    styRes.textContent = r.msg;
+    styRes.classList.toggle('bad', !!r.bad);
+  });
+  // a style on the selection (the panel's buttons and the shortcuts): { msg, bad }
+  function applyStyle(st) {
+    const t = styleTargets(), c = table();
+    if (!t || !c || !t.subs.length) return { msg: 'Keine Untertitel ausgewählt.', bad: true };
     ensureWorkMode();
     assKey = st.own ? ensureAssColumn(c) : assKeyOf(c.props.project);
     const want = new Set(t.subs.map(s => s.index)), now = new Date().toISOString();
@@ -559,16 +616,414 @@
       if (a && a !== document.body && !ui.contains(a)) a.blur();   // OOONA's editor would write its old text back
       c.props.fire('ACTIONS/SET_PARAGRAPHS', {}, undefined, { paragraphs: next });
     }
-    styRes.textContent = (n ? `„${st.name}“ auf ${n} Untertitel gesetzt (1× Undo).` : `Alle hatten schon „${st.name}“.`) +
-      (st.own && !assKey ? ' Die ASS-Spalte ließ sich nicht anlegen: nur Kursiv und Textfarbe gesetzt.' : '');
-    styRes.classList.toggle('bad', !!(st.own && !assKey));
+    return { msg: (n ? `„${st.name}“ auf ${n} Untertitel gesetzt (1× Undo).` : `Alle hatten schon „${st.name}“.`) +
+      (st.own && !assKey ? ' Die ASS-Spalte ließ sich nicht anlegen: nur Kursiv und Textfarbe gesetzt.' : ''), bad: !!(st.own && !assKey) };
+  }
+
+
+  // ---------- toast: a short message next to the button (shortcuts have no panel to answer in) ----------
+  const toastEl = ui.querySelector('.toast');
+  let toastTimer = 0;
+  function toast(msg, bad) {
+    if (!ui.isConnected) return;
+    toastEl.textContent = msg;
+    toastEl.classList.toggle('bad', !!bad);
+    toastEl.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('on'), bad ? 4000 : 2500);
+  }
+
+  // ---------- copy / cut / paste of subtitles, as Aegisub's (ASS lines in the clipboard) ----------
+  // Through the grid extension's own Export ASS / Import ASS (window.__crGrid.core): the lines carry its styles, and a
+  // copy pasted back in OOONA comes back exactly (the "ooona;src" lines, kept here, not in the clipboard).
+  const CLIP = 'crMakros.clip';
+  const gridCore = () => { const g = window.__crGrid; return g && g.core && typeof g.core.buildAss === 'function' ? g.core : null; };
+  const NO_GRID = 'Kopieren / Einfügen braucht die Grid-Erweiterung (ihren ASS-Export und -Import).';
+  function selectedParas(c) {
+    const want = selected(c.props);
+    return arr(c.props.project.getIn(['subtitles', 'paragraphs'])).filter(p => want.has(val(p, 'index')));
+  }
+  async function writeClipboard(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* no focus: the old way */ }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
+  }
+  // the selected subtitles as ASS: { clean (the clipboard: what Aegisub takes), full (with the src lines), n }
+  function copyText(c) {
+    const core = gridCore();
+    if (!core) return { error: NO_GRID };
+    const paras = selectedParas(c);
+    if (!paras.length) return { error: 'Keine Untertitel ausgewählt.' };
+    const project = c.props.project;
+    const part = project.setIn(['subtitles', 'paragraphs'], project.getIn(['subtitles', 'paragraphs']).clear().push(...paras));
+    const tpl = core.assTemplateText();
+    const full = core.buildAss(part, tpl, null, { src: core.srcCached(part), fromVideo: true }).text;
+    const clean = C.eventLines(core.buildAss(part, tpl, null, { fromVideo: true, clean: true }).text).join('\r\n');
+    return { clean, full, n: paras.length };
+  }
+  async function copyLines(cut) {
+    const c = table();
+    if (!c) return toast('Die Untertitelliste von OOONA wurde nicht gefunden.', true);
+    let r;
+    try { r = copyText(c); } catch (e) { console.warn('[cr-makros] copy', e); r = { error: 'Kopieren fehlgeschlagen: ' + (e.message || e) }; }
+    if (r.error) return toast(r.error, true);
+    try { localStorage.setItem(CLIP, JSON.stringify({ clean: C.normText(r.clean), full: r.full, at: Date.now() })); } catch (e) { /* too big */ }
+    if (!(await writeClipboard(r.clean + '\r\n'))) return toast('Die Zwischenablage ließ sich nicht beschreiben.', true);
+    if (cut) {
+      ensureWorkMode();
+      const a = document.activeElement;
+      if (a && a !== document.body && !ui.contains(a)) a.blur();
+      table().props.fire('ACTIONS/DELETE_PARAGRAPH', null);
+    }
+    toast(`${r.n} Untertitel ${cut ? 'ausgeschnitten' : 'kopiert'}.`);
+  }
+  // the ASS to import for a clipboard text: the exact copy when it is the last one made here, else the text itself
+  function pasteSource(text) {
+    const core = gridCore();
+    if (!core) return { error: NO_GRID };
+    if (!C.isAssText(text)) return { error: 'In der Zwischenablage sind keine ASS-Zeilen (Dialogue: …).' };
+    let kept = null;
+    try { kept = JSON.parse(localStorage.getItem(CLIP)); } catch (e) { kept = null; }
+    const doc = kept && kept.clean === C.normText(text) ? kept.full : C.assDoc(text, core.assTemplateText());
+    const fps = core.state && core.state.rules && core.state.rules.fps;
+    if (!fps) return { error: 'Die Bildrate des Projekts ist (noch) nicht bekannt.' };
+    const plan = core.impPlan(doc, fps, false);
+    if (!plan.items.length) return { error: 'Keine Zeilen zum Einfügen.' };
+    return { core, plan, fps };
+  }
+  // Import ASS adds the media start to the times of a file that counts from the video (fromVideo): as it does
+  function mediaShift(project, plan, fps) {
+    const ms = Number(project.getIn(['settings', 'mediaStartTimecode'])) || 0;
+    const startFrames = ms > 0 ? Math.round(ms * fps) : 0;
+    return startFrames && (plan.fromVideo || plan.items.some(it => it.sf < startFrames)) ? startFrames : 0;
+  }
+  // the frame the video shows, in OOONA's time (its start timecode added, as the grid does)
+  function videoFrameNow(fps) {
+    const v = document.querySelector('.video-js video') || document.querySelector('video');
+    if (!v) return null;
+    const tc = Number(window.startTC);
+    return Math.floor((v.currentTime + (Number.isFinite(tc) ? tc : 0)) * fps + 0.01);
+  }
+  // Aegisub's Paste (the copied times) or, mode 'video', with the first line on the frame the video shows. One Undo;
+  // the pasted subtitles are selected.
+  function pasteLines(text, mode) {
+    const c = table();
+    if (!c) return toast('Die Untertitelliste von OOONA wurde nicht gefunden.', true);
+    const src = pasteSource(text);
+    if (src.error) return toast(src.error, true);
+    const { core, plan, fps } = src;
+    if (mode === 'video') {
+      const f = videoFrameNow(fps);
+      if (f === null) return toast('Kein Video gefunden.', true);
+      const first = Math.min(...plan.items.map(it => it.sf));
+      plan.items = C.shiftItems(plan.items, f - mediaShift(c.props.project, plan, fps) - first, fps, core.assRebase);
+    }
+    ensureWorkMode();
+    const before = new Set(arr(c.props.project.getIn(['subtitles', 'paragraphs'])).map(p => String(val(p, 'id'))));
+    let res;
+    try { res = core.impApply(plan, 'add', 'all'); } catch (e) { console.warn('[cr-makros] paste', e); res = { error: e.message || String(e) }; }
+    if (!res || res.error) return toast('Einfügen fehlgeschlagen: ' + ((res && res.error) || '?'), true);
+    const over = res.overlaps && res.overlaps.length;
+    toast(`${res.count} Untertitel eingefügt${mode === 'video' ? ' (am Videobild)' : ''} (1× Undo).` +
+      (over ? ' Achtung: Überschneidungen auf Spur 1.' : ''), !!over);
+    // the new ones selected, as Aegisub does
+    setTimeout(() => {
+      const t = table();
+      if (!t) return;
+      const fresh = arr(t.props.project.getIn(['subtitles', 'paragraphs'])).filter(p => !before.has(String(val(p, 'id')))).map(p => val(p, 'index'));
+      if (!fresh.length) return;
+      select(fresh[0]);
+      if (fresh.length > 1 && typeof table().props.addParagraphToSelection === 'function') {
+        for (const i of fresh) table().props.addParagraphToSelection(i, true, false, fresh[0]);
+      }
+    }, 50);
+  }
+
+  // Aegisub's Paste Over: the copied lines' fields chosen in a dialog, written onto the subtitles from the first
+  // selected one down (one copied line each, in the list's order). One Undo.
+  const pov = ui.querySelector('.pov');
+  let povPending = null;
+  const POV_DEFAULT = { text: true, start: false, end: false, place: false, speaker: false, ass: false };
+  function pasteOver(text) {
+    const c = table();
+    if (!c) return toast('Die Untertitelliste von OOONA wurde nicht gefunden.', true);
+    const src = pasteSource(text);
+    if (src.error) return toast(src.error, true);
+    const list = c.props.project.getIn(['subtitles', 'paragraphs']);
+    const sel = [...selected(c.props)].sort((a, b) => a - b);
+    const from = list.findIndex(p => val(p, 'index') === sel[0]);
+    if (from < 0) return toast('Keine Untertitel ausgewählt.', true);
+    const total = src.plan.items.length, n = Math.min(total, list.size - from);
+    povPending = Object.assign(src, { from, n });
+    const last = val(list.get(from + n - 1), 'index');
+    pov.querySelector('.d').textContent = `${total} kopierte Zeile${total === 1 ? '' : 'n'} → Untertitel ${sel[0]}${n > 1 ? '–' + last : ''}` +
+      (n < total ? ` (${total - n} passen nicht mehr hin)` : '') + '.';
+    const want = Object.assign({}, POV_DEFAULT, prefs.pasteOver);
+    pov.querySelectorAll('[data-f]').forEach(b => { b.checked = !!want[b.dataset.f]; });
+    pov.classList.add('on');
+    pov.querySelector('.ok').focus();
+  }
+  // a paragraph's lines from Import ASS's plain lines ({ text, font, index, align }), on its own line record
+  function linesFrom(p, src) {
+    const lines0 = val(p, 'lines'), tpl = lines0.first();
+    const t = document.createElement('template');
+    return lines0.clear().push(...src.map(l => {
+      t.innerHTML = String(l.text || '');
+      const plain = t.content.textContent;
+      return tpl.merge({ index: Number(l.index) || 1, text: String(l.text || ''), align: l.align || 'Center', font: Number(l.font) || 1,
+        textLength: [...plain].length, textLengthNoSpaces: [...plain].filter(ch => !/\s/.test(ch)).length,
+        wordCount: plain.trim() ? plain.trim().split(/\s+/).length : 0 });
+    }));
+  }
+  // one paragraph with the chosen fields of a copied line (it: Import ASS's item, times already in OOONA's)
+  function overwrite(p, it, want, key) {
+    const o = it.o;
+    if (want.text) p = p.set('lines', linesFrom(p, o.lines));
+    if (want.start) p = p.set('start', o.start);
+    if (want.end) p = p.set('end', o.end);
+    if (want.start || want.end) p = p.set('duration', Math.round((Number(val(p, 'end')) - Number(val(p, 'start'))) * 1e6) / 1e6);
+    if (want.place) {
+      p = p.set('vAlign', o.vAlign || 'Bottom').set('startLine', o.startLine).set('track', o.track || 1);
+      if (o.justification) p = p.set('justification', o.justification);
+      const tags = val(p, 'tags'), have = arr(tags).map(String);
+      const forced = (o.tags || []).map(String).includes('Forced');
+      if (forced !== have.includes('Forced') && tags && typeof tags.clear === 'function') {
+        p = p.set('tags', tags.clear().push(...(forced ? have.concat('Forced') : have.filter(x => x !== 'Forced'))));
+      }
+    }
+    // the rows follow the position and the number of lines
+    const lines = val(p, 'lines');
+    const first = C.rowsFor(String(val(p, 'vAlign') || 'Bottom'), Number(val(p, 'startLine')) || 0, lines.size);
+    if (Number(val(p, 'startLine')) !== first) p = p.set('startLine', first);
+    p = p.set('lines', lines.map((l, i) => (Number(val(l, 'index')) === first + i ? l : l.set('index', first + i))));
+    if (want.speaker || (want.ass && key)) {
+      let fields = val(p, 'fields');
+      const put = (f, v) => {
+        if (!fields) { if (!v) return; fields = p.toMap().clear(); }
+        fields = v ? fields.set(f, v) : fields.delete(f);
+      };
+      if (want.speaker) put('speaker', (o.fields && o.fields.speaker) || null);
+      if (want.ass && key) put(key, it.column || null);
+      p = p.set('fields', fields && fields.size ? fields : null);
+    }
+    return p;
+  }
+  function runPasteOver() {
+    const job = povPending;
+    if (!job) return;
+    const want = {};
+    pov.querySelectorAll('[data-f]').forEach(b => { want[b.dataset.f] = b.checked; });
+    prefs.pasteOver = want;
+    savePrefs();
+    pov.classList.remove('on');
+    povPending = null;
+    if (!Object.values(want).some(Boolean)) return toast('Nichts ausgewählt: nichts geändert.', true);
+    const c = table();
+    if (!c) return;
+    const { core, plan, fps, from, n } = job;
+    const items = C.shiftItems(plan.items, mediaShift(c.props.project, plan, fps), fps, core.assRebase);
+    const key = want.ass ? ensureAssColumn(c) : null;
+    const now = new Date().toISOString();
+    ensureWorkMode();
+    let list = table().props.project.getIn(['subtitles', 'paragraphs']);
+    for (let k = 0; k < n; k++) list = list.set(from + k, overwrite(list.get(from + k), items[k], want, key).set('lastUpdateTime', now));
+    const a = document.activeElement;
+    if (a && a !== document.body && !ui.contains(a)) a.blur();
+    table().props.fire('ACTIONS/SET_PARAGRAPHS', {}, undefined, { paragraphs: list });
+    toast(`${n} Untertitel überschrieben (1× Undo).` + (want.ass && !key ? ' Die ASS-Spalte fehlt: ohne sie.' : ''), !!(want.ass && !key));
+  }
+  pov.querySelector('.cancel').addEventListener('click', () => { pov.classList.remove('on'); povPending = null; });
+  pov.querySelector('.ok').addEventListener('click', runPasteOver);
+  pov.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Escape') { pov.classList.remove('on'); povPending = null; }
+    else if (e.key === 'Enter') { e.preventDefault(); runPasteOver(); }
   });
+
+  // ---------- shortcuts ----------
+  // Every action of the extension on keys of one's own (prefs.keys: id -> combos; nothing stored = the defaults)
+  const keysEl = ui.querySelector('.keys'), keysTbl = keysEl.querySelector('.tbl');
+  const ACTIONS = [
+    { sec: 'Zeilen (wie Aegisub)' },
+    { id: 'copy', label: 'Kopieren', keys: ['Ctrl+c'], clip: true, run: () => copyLines(false) },
+    { id: 'cut', label: 'Ausschneiden', keys: ['Ctrl+x'], clip: true, run: () => copyLines(true) },
+    { id: 'paste', label: 'Einfügen (mit den kopierten Zeiten)', keys: ['Ctrl+v'], paste: 'paste' },
+    { id: 'pasteOver', label: 'Einfügen und überschreiben…', keys: ['Ctrl+Shift+v'], paste: 'over' },
+    { id: 'pasteVideo', label: 'Einfügen am Videobild', keys: ['Ctrl+Shift+f'], paste: 'video' },
+    { sec: 'Styles (auf die ausgewählten Untertitel)' },
+    ...C.STYLES.map(st => ({ id: 'style:' + st.name, label: st.name, keys: [], run: () => { const r = applyStyle(st); toast(r.msg, r.bad); } })),
+    { sec: 'Makros und Fenster' },
+    ...MACROS.map(m => ({ id: 'macro:' + m.id, label: m.name + '…', keys: [], run: () => openDialog(m) })),
+    { id: 'panel:styles', label: 'Set Styles öffnen / schließen', keys: [], run: () => (sty.classList.contains('on') ? sty.classList.remove('on') : openStyles()) },
+    { id: 'panel:long', label: 'Lange einzeilige Zeilen öffnen / schließen', keys: [], run: () => (chk.classList.contains('on') ? closeCheck() : openCheck()) },
+    { id: 'panel:keys', label: 'Tastenkürzel öffnen / schließen', keys: [], run: () => (keysEl.classList.contains('on') ? keysEl.classList.remove('on') : openKeys()) },
+  ];
+  const ACTION_LIST = ACTIONS.filter(a => a.id);
+  const actionById = new Map(ACTION_LIST.map(a => [a.id, a]));
+  const actionKeys = id => (prefs.keys && Array.isArray(prefs.keys[id]) ? prefs.keys[id] : actionById.get(id).keys);
+  function setActionKeys(id, keys) {
+    const def = actionById.get(id).keys;
+    prefs.keys = Object.assign({}, prefs.keys);
+    if (keys.length === def.length && keys.every((k, i) => k === def[i])) delete prefs.keys[id];
+    else prefs.keys[id] = keys;
+    if (!Object.keys(prefs.keys).length) delete prefs.keys;
+    savePrefs();
+  }
+  function keyMap() {
+    const m = new Map();
+    for (const a of ACTION_LIST) for (const k of actionKeys(a.id)) if (!m.has(k)) m.set(k, a.id);
+    return m;
+  }
+  // OOONA's own hotkeys (its Settings > Hotkeys) and the grid's, to show which ones a key replaces or shares
+  function ooonaKeys() {
+    const out = new Map();
+    let list = null;
+    try { list = store().getState().getIn(['AppProject', 'Configuration', 'configuration', 'hotkeys']); } catch (e) { /* */ }
+    for (const x of arr(list)) {
+      const combo = val(x, 'hotkey') && C.ooonaCombo(String(val(x, 'hotkey')));
+      if (combo) out.set(combo, String(val(x, 'description') || val(x, 'key')));
+    }
+    return out;
+  }
+  function gridKeys() {
+    if (!window.__crGrid) return new Map();
+    let own = null;
+    try { own = (JSON.parse(localStorage.getItem('crGrid.prefs')) || {}).keys; } catch (e) { own = null; }
+    return C.gridKeyMap(own);
+  }
+
+  let capture = null, taken = null;   // the action waiting for its key; a key refused (another action holds it)
+  function renderKeys() {
+    const oo = ooonaKeys(), gr = gridKeys();
+    keysTbl.innerHTML = '<table>' + ACTIONS.map(a => {
+      if (a.sec) return `<tr class="sec"><td colspan="2">${h(a.sec)}</td></tr>`;
+      const chips = actionKeys(a.id).map(k => {
+        const o = oo.get(k), g = gr.get(k);
+        const tip = [o && 'Ersetzt in OOONA: ' + o, g && 'Auch in der Grid-Erweiterung belegt: ' + g].filter(Boolean).join(' · ');
+        return `<span class="kc${g ? ' gr' : o ? ' oo' : ''}" data-k="${h(k)}"${tip ? ` title="${h(tip)}"` : ''}>${h(C.keyLabel(k))}<i data-del="1" title="Entfernen">✕</i></span>`;
+      }).join('');
+      const wait = capture === a.id, refused = wait && taken;
+      const label = refused ? `${C.keyLabel(taken.combo)} hat schon: ${actionById.get(taken.owner).label}` : wait ? 'Taste drücken…' : '+';
+      return `<tr data-a="${h(a.id)}"><td class="l">${h(a.label)}</td><td>${chips}<button class="ka${wait ? ' wait' : ''}${refused ? ' taken' : ''}">${h(label)}</button></td></tr>`;
+    }).join('') + '</table>';
+    const w = keysTbl.querySelector('.ka.wait');
+    if (w) w.focus({ preventScroll: true });
+  }
+  function openKeys() { capture = null; taken = null; renderKeys(); keysEl.classList.add('on'); }
+  keysEl.querySelector('.x').addEventListener('click', () => { capture = null; keysEl.classList.remove('on'); });
+  keysEl.querySelector('.rst').addEventListener('click', () => {
+    if (!confirm('Alle Tastenkürzel der CR-Makros auf den Standard zurücksetzen?')) return;
+    delete prefs.keys; savePrefs(); capture = null; renderKeys();
+  });
+  keysTbl.addEventListener('click', e => {
+    const tr = e.target.closest('tr[data-a]');
+    if (!tr) return;
+    const id = tr.dataset.a;
+    if (e.target.closest('[data-del]')) {
+      const k = e.target.closest('.kc').dataset.k;
+      setActionKeys(id, actionKeys(id).filter(x => x !== k));
+      renderKeys();
+    } else if (e.target.closest('.ka')) {
+      capture = capture === id ? null : id;
+      taken = null;
+      renderKeys();
+    }
+  });
+  // the key pressed while + waits: given to that action (Esc: none); one another action holds is refused
+  function captureKey(e) {
+    const combo = C.keyCombo(e);
+    if (!combo) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const id = capture;
+    if (combo !== 'Escape') {
+      const owner = ACTION_LIST.find(a => a.id !== id && actionKeys(a.id).includes(combo));
+      if (owner) { taken = { combo, owner: owner.id }; renderKeys(); return; }
+      if (!actionKeys(id).includes(combo)) setActionKeys(id, actionKeys(id).concat(combo));
+    }
+    capture = null;
+    taken = null;
+    renderKeys();
+  }
+
+  // Where a key is taken: a project open, not in a field (OOONA's, the grid's, ours); in the subtitle text only keys
+  // that do not type. Copy / cut leave a marked text to the browser; paste takes only ASS lines.
+  const isField = t => !!t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
+  const textSelected = () => { const s = window.getSelection(); return !!s && !s.isCollapsed && String(s).length > 0; };
+  let pasteArm = null;   // { mode, until, editing }: the paste key was pressed; the browser's paste event brings the text
+  function onKey(e) {
+    if (capture) { captureKey(e); return; }
+    const combo = C.keyCombo(e);
+    if (!combo) return;
+    const id = keyMap().get(combo), a = id && actionById.get(id);
+    if (!a || !document.querySelector(LIST)) return;
+    const t = e.target;
+    if (isField(t) || (t && t.closest && t.closest('#crx-makros'))) return;
+    const editing = !!(t && t.isContentEditable);
+    if (editing && C.typingCombo(combo)) return;
+    if (a.clip && textSelected()) return;
+    if (a.paste) {
+      if (/^Ctrl\+(Shift\+)?v$/.test(combo)) {
+        // the browser's own paste brings the text (nothing asked); OOONA's and the grid's keys stay out of it
+        e.stopImmediatePropagation();
+        const arm = pasteArm = { mode: a.paste, until: performance.now() + 1000, editing };
+        setTimeout(() => { if (pasteArm === arm) readAndPaste(arm.mode, arm.editing); }, 250);
+        return;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) readAndPaste(a.paste, false);
+      return;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    try { a.run(); } catch (err) { console.warn('[cr-makros] ' + id, err); toast('Fehler: ' + (err.message || err), true); }
+  }
+  // no paste event came (nothing focused that takes one): the clipboard read directly (Chrome may ask once)
+  async function readAndPaste(mode, editing) {
+    pasteArm = null;
+    let text = '';
+    try { text = await navigator.clipboard.readText(); } catch (e) {
+      if (!editing) toast('Die Zwischenablage ließ sich nicht lesen (Berechtigung für die Seite?).', true);
+      return;
+    }
+    if (editing && !C.isAssText(text)) return;   // ordinary text in the editor: the browser has pasted it
+    runPaste(mode, text);
+  }
+  function runPaste(mode, text) {
+    try {
+      if (mode === 'over') pasteOver(text);
+      else pasteLines(text, mode);
+    } catch (err) { console.warn('[cr-makros] paste', err); toast('Einfügen fehlgeschlagen: ' + (err.message || err), true); }
+  }
+  // the browser's paste after the paste key: ASS lines become subtitles, any other text goes where it goes
+  function onPaste(e) {
+    const arm = pasteArm;
+    if (!arm || performance.now() > arm.until) return;
+    pasteArm = null;
+    if (isField(e.target)) return;
+    const text = (e.clipboardData && e.clipboardData.getData('text/plain')) || '';
+    if (!C.isAssText(text)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    runPaste(arm.mode, text);
+  }
+  window.addEventListener('keydown', onKey, true);
+  window.addEventListener('paste', onPaste, true);
 
   // the button only while a project's subtitle list is open
   const place = () => {
     const there = !!document.querySelector(LIST);
     if (there && !ui.isConnected) document.body.appendChild(ui);
-    else if (!there && ui.isConnected && !dlg.classList.contains('on') && !chk.classList.contains('on') && !sty.classList.contains('on')) ui.remove();
+    else if (!there && ui.isConnected && !dlg.classList.contains('on') && !chk.classList.contains('on') && !sty.classList.contains('on') && !keysEl.classList.contains('on') && !pov.classList.contains('on')) ui.remove();
   };
   setInterval(place, 1000);
   place();

@@ -332,7 +332,120 @@
     return after === joinAssColumn(splitAssColumn(before)) ? before : after;
   }
 
-  const api = { typoAss, typoString, typoLines, endsIncomplete, ellipsisLines, longSingle, plainOf, encode, decode,
+
+  // ---------- keys: the same combo names as the grid extension ("Ctrl+Shift+v", "Ctrl+Digit3", "F2"…) ----------
+  function keyCombo(e) {
+    if (e.metaKey || e.isComposing) return null;
+    let k;
+    if (/^Digit/.test(e.code) || (/^Numpad/.test(e.code) && (e.key.length === 1 || e.code === 'NumpadEnter'))) k = e.code;
+    else if (e.key === ' ') k = 'Space';
+    else if (e.key === '+') k = 'Plus';
+    else if (e.key && e.key.length === 1) k = e.key.toLowerCase();
+    else k = e.key;
+    if (!k || /^(Control|Alt|AltGraph|Shift|Meta|OS|CapsLock|NumLock|Dead|Unidentified|Process)$/.test(k)) return null;
+    return (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') + k;
+  }
+  const KEY_NAMES = { Space: 'Leertaste', Enter: 'Enter', Plus: '+', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑',
+    ArrowDown: '↓', PageUp: 'Bild ↑', PageDown: 'Bild ↓', Home: 'Pos1', End: 'Ende', Delete: 'Entf',
+    Backspace: 'Rück', Insert: 'Einfg', Escape: 'Esc', Tab: 'Tab' };
+  const PAD_NAMES = { Decimal: ',', Add: '+', Subtract: '-', Multiply: '*', Divide: '/', Enter: 'Enter' };
+  const MOD_NAMES = { Ctrl: 'Strg', Alt: 'Alt', Shift: 'Umschalt' };
+  function keyLabel(combo) {
+    const parts = String(combo).split('+'), k = parts.pop();
+    const name = KEY_NAMES[k] || (k.startsWith('Digit') ? k.slice(5) :
+      k.startsWith('Numpad') ? 'Num ' + (PAD_NAMES[k.slice(6)] || k.slice(6)) : k.length === 1 ? k.toUpperCase() : k);
+    return parts.map(m => MOD_NAMES[m] || m).concat(name).join('+');
+  }
+  // OOONA's hotkey notation ("ctrl+shift+v", "alt+-", "f2"), as a combo (the grid's ooonaCombo)
+  const OOONA_KEY_NAMES = { enter: 'Enter', space: 'Space', left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp',
+    down: 'ArrowDown', pageup: 'PageUp', pagedown: 'PageDown', home: 'Home', end: 'End', delete: 'Delete', del: 'Delete',
+    backspace: 'Backspace', escape: 'Escape', esc: 'Escape', tab: 'Tab', insert: 'Insert', ins: 'Insert',
+    add: 'NumpadAdd', numpadadd: 'NumpadAdd', subtract: 'NumpadSubtract', numpadsubtract: 'NumpadSubtract',
+    multiply: 'NumpadMultiply', numpadmultiply: 'NumpadMultiply', divide: 'NumpadDivide', numpaddivide: 'NumpadDivide',
+    decimal: 'NumpadDecimal', numpaddecimal: 'NumpadDecimal' };
+  function ooonaCombo(hotkey) {
+    const parts = String(hotkey).split('+');
+    let tok = parts.pop();
+    if (tok === '' && parts[parts.length - 1] === '') { parts.pop(); tok = 'Plus'; }
+    const mods = new Set(parts.map(x => x.toLowerCase()));
+    const t = tok.toLowerCase();
+    const k = OOONA_KEY_NAMES[t] || (/^numpad\d$/.test(t) ? 'Numpad' + t.slice(6) : /^f\d{1,2}$/.test(t) ? t.toUpperCase() :
+      /^\d$/.test(t) ? 'Digit' + t : tok === 'Plus' ? 'Plus' : t.length === 1 ? t : null);
+    if (!k) return null;
+    return (mods.has('ctrl') ? 'Ctrl+' : '') + (mods.has('alt') ? 'Alt+' : '') + (mods.has('shift') ? 'Shift+' : '') + k;
+  }
+  // a key that types (a character, Space, Enter, Delete, arrows…): never taken from a text being edited
+  const typingCombo = combo => !/^(Ctrl|Alt)\+/.test(combo) && !/^(Shift\+)?F\d{1,2}$/.test(combo);
+  // the grid extension's keys as shipped (its Settings can change them: crGrid.prefs.keys), to show clashes
+  const GRID_KEYS = [
+    ['prevLine', 'Previous subtitle', ['z']], ['nextLine', 'Next subtitle', ['x']], ['commit', 'Commit', ['g', 'Enter']],
+    ['playLine', 'Play the subtitle', ['s', 'r', 'Space']], ['playToggle', 'Play / stop', ['b']], ['stop', 'Stop', ['h']],
+    ['scrollBack', 'Timeline left', ['a']], ['scrollFwd', 'Timeline right', ['f']],
+    ['deleteLines', 'Delete the selected subtitles', ['Delete', 'Ctrl+Delete']], ['playBefore', 'Play 500 ms before', ['q']],
+    ['playAfter', 'Play 500 ms after', ['w']], ['playBegin', 'Play the first 500 ms', ['e']], ['playEnd', 'Play the last 500 ms', ['d']],
+    ['playToEnd', 'Play from the start', ['t']], ['playPause', 'Play / pause', []], ['leadIn', 'Lead-in', ['c']],
+    ['leadOut', 'Lead-out', ['v']], ['setStart', 'Start on the frame shown', ['Ctrl+Digit3', 'Alt+Digit3']],
+    ['setEnd', 'End on the frame shown', ['Ctrl+Digit4', 'Alt+Digit4']], ['snapShot', 'Snap to the shot', ['Ctrl+Digit5', 'Alt+Digit5']],
+    ['shiftTo', 'Shift times to the frame shown', ['Ctrl+Digit6']], ['dialogueDashes', 'Dialogue dashes', ['Alt+Digit6', 'Alt+NumpadSubtract']],
+    ['italic', 'Italics', ['Ctrl+i']], ['findReplace', 'Find / replace', ['Ctrl+h']], ['tpp', 'TPP', ['Ctrl+Digit7']],
+    ['shiftTimes', 'Shift times…', ['Ctrl+Digit8']], ['insertBefore', 'Insert before', ['Shift+F2']], ['insertAfter', 'Insert after', ['F2']],
+    ['chain', 'Chaining', ['NumpadDecimal']], ['gridScript', 'Grid / script', ['Ctrl+Space']],
+    ['frameBack', 'Previous frame', ['ArrowLeft']], ['frameFwd', 'Next frame', ['ArrowRight']],
+    ['shotBack', 'Previous shot change', ['Shift+ArrowLeft']], ['shotFwd', 'Next shot change', ['Shift+ArrowRight']],
+    ['tenBack', '10 frames back', ['Alt+ArrowLeft']], ['tenFwd', '10 frames forward', ['Alt+ArrowRight']],
+    ['lineStart', 'First frame of the subtitle', ['Ctrl+ArrowLeft']], ['lineEnd', 'Last frame of the subtitle', ['Ctrl+ArrowRight']],
+  ];
+  // combo -> label of the grid action holding it (own = crGrid.prefs.keys)
+  function gridKeyMap(own) {
+    const out = new Map();
+    for (const [id, label, keys] of GRID_KEYS) {
+      const k = own && Array.isArray(own[id]) ? own[id] : keys;
+      for (const c of k) if (!out.has(c)) out.set(c, label);
+    }
+    return out;
+  }
+
+  // ---------- clipboard: subtitles as ASS lines (Aegisub's copy / paste) ----------
+  const normText = t => String(t || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').trim();
+  const EVENT = /^(Dialogue|Comment):/;
+  // ASS lines (as Aegisub copies them) or a whole ASS file: true; any other text: false
+  function isAssText(t) {
+    const lines = normText(t).split('\n').filter(l => l.trim());
+    if (!lines.some(l => EVENT.test(l))) return false;
+    return /^\[Events\]/m.test(normText(t)) || lines.every(l => EVENT.test(l));
+  }
+  // the Dialogue / Comment lines of an ASS text
+  const eventLines = t => normText(t).split('\n').filter(l => EVENT.test(l));
+  const EVENTS_FORMAT = 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text';
+  // an ASS file the grid's Import ASS reads: the template's head (styles) and the lines; its times count from the
+  // video's first frame (Aegisub's), told by the "OOONA Media Start" line as in a file of Export ASS
+  function assDoc(text, template) {
+    let doc = normText(text);
+    if (!/^\[Events\]/m.test(doc)) {
+      doc = String(template || '').replace(/\{title\}/g, 'Clipboard').replace(/\s+$/, '') + '\n\n[Events]\n' + EVENTS_FORMAT + '\n' +
+        eventLines(doc).join('\n');
+    }
+    if (!/^OOONA Media Start:/m.test(doc)) doc = doc.replace(/^\[Script Info\][^\n]*$/m, '$&\nOOONA Media Start: 0');
+    return doc + '\n';
+  }
+  // the plan's subtitles moved by d frames (Import ASS's items: { o, column, sf, ef })
+  function shiftItems(items, d, fps, rebase) {
+    if (!d) return items;
+    const sec = f => Math.round(f / fps * 1e6) / 1e6;
+    return items.map(it => {
+      const sf = it.sf + d, ef = it.ef + d;
+      return Object.assign({}, it, { sf, ef, column: it.column && rebase ? rebase(it.column, sf, ef) : it.column,
+        o: Object.assign({}, it.o, { start: sec(sf), end: sec(ef) }) });
+    });
+  }
+  // OOONA's rows for n lines: bottom = the last rows, top / custom keep their first row (inside the screen)
+  function rowsFor(vAlign, startLine, n) {
+    if (vAlign === 'Bottom' || !startLine) return SCREEN_LINES - n + 1;
+    return Math.max(1, Math.min(Number(startLine) || 1, SCREEN_LINES - n + 1));
+  }
+
+  const api = { keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
+    shiftItems, rowsFor, typoAss, typoString, typoLines, endsIncomplete, ellipsisLines, longSingle, plainOf, encode, decode,
     STYLES, assColor, lineItalic, setLineItalic, isTop, SCREEN_LINES, splitAssColumn, joinAssColumn, assSetStyle };
   root.CRMakrosCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

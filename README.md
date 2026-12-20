@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.5.0
+# OOONA CR-Makros (Aegisub) – 0.6.0
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
@@ -35,6 +35,40 @@ Für jede neue Version:
 
 Wer die Erweiterung schon vor 0.5.0 hatte, muss sie einmal von Hand ersetzen (Ordner tauschen, ↻ in
 `chrome://extensions`); ab dann kommen Updates über den Knopf.
+
+## Zeilen kopieren und einfügen (wie Aegisub)
+Braucht die Grid-Erweiterung: Die Zeilen werden mit ihrem **Export ASS** in ASS-Zeilen umgewandelt und mit ihrem
+**Import ASS** zurück, mit denselben Styles.
+
+| Taste | Aktion |
+|---|---|
+| Strg+C | ausgewählte Untertitel als ASS-Zeilen (`Dialogue: …`) in die Zwischenablage |
+| Strg+X | ebenso, danach löschen |
+| Strg+V | einfügen, mit den kopierten Zeiten (wie Aegisub); die eingefügten werden ausgewählt |
+| Strg+Umschalt+V | einfügen und überschreiben: ab dem ersten ausgewählten Untertitel abwärts, je eine kopierte Zeile; im Dialog wählen, was übernommen wird (Text, Startzeit, Endzeit, Position / Spur / FO, Sprecher, ASS-Spalte) |
+| Strg+Umschalt+F | **Einfügen am Videobild**: die erste Zeile beginnt beim Bild, das das Video zeigt; die übrigen behalten ihre Abstände |
+
+- Aus **Aegisub** kopierte Zeilen lassen sich genauso einfügen; ihre Styles werden wie beim Import ASS übersetzt
+  (Internal → kursiv, Top → oben, Overlap → Spur 3, Flashback → Font 2, Typeset-Tags → ASS-Spalte). Umgekehrt
+  lassen sich die kopierten Zeilen direkt in Aegisub einfügen.
+- Innerhalb von OOONA kommt eine Kopie exakt zurück (alles, was OOONA hat). Dafür merkt sich die Erweiterung die
+  letzte Kopie zusätzlich, solange die Zwischenablage dieselben Zeilen enthält.
+- Beim Schreiben im Untertiteltext: Strg+C / Strg+X kopieren Zeilen nur, wenn **kein Text markiert** ist (sonst wie
+  gewohnt den Text); Strg+V fügt Zeilen nur ein, wenn **ASS-Zeilen** in der Zwischenablage sind (sonst den Text).
+- Alles ist ein Schritt für OOONAs Undo.
+- Ohne Fokus auf einem Eingabefeld kann Chrome einmal fragen, ob die Seite die Zwischenablage lesen darf: zulassen.
+
+## Tastenkürzel
+**Makros → Tastenkürzel…** legt jede Funktion auf eigene Tasten: Kopieren / Einfügen, jeden Style von Set Styles
+(wirkt auf die ausgewählten Untertitel), die Makros und die Fenster. **+** klicken und die Taste drücken (Esc:
+abbrechen), **✕** entfernt eine Taste, **Standard** setzt alles zurück. Gespeichert im Browser.
+- **Orange**: die Taste ersetzt einen Hotkey von OOONA (aus OOONAs Einstellungen gelesen; der Tooltip nennt ihn).
+  Die Erweiterung fängt sie vorher ab, OOONAs Funktion ist dann über diese Taste nicht mehr erreichbar.
+- **Rot**: die Taste ist auch in der Grid-Erweiterung belegt; dann reagieren beide. Besser eine andere wählen.
+- Eine Taste, die schon eine andere Aktion der CR-Makros hat, wird abgelehnt.
+- Wirksam, solange eine Aufgabe offen ist; nie in Eingabefeldern; im Untertiteltext nur Tasten mit Strg oder Alt
+  und F-Tasten (damit Tippen nie ausgelöst wird). Vorsicht mit **Strg+Alt+Buchstabe**: das ist auf deutschen
+  Tastaturen AltGr (z. B. AltGr+Q = @).
 
 ## Bedienung
 - **Makros** → Makro wählen. Zuerst kommt eine Vorschau (alt rot, neu grün); ein Klick auf eine Zeile wählt den
