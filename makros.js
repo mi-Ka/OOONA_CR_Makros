@@ -913,12 +913,18 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     if (!C.isAssText(text)) return { error: 'In der Zwischenablage sind keine ASS-Zeilen (Dialogue: …).' };
     let kept = null;
     try { kept = JSON.parse(localStorage.getItem(CLIP)); } catch (e) { kept = null; }
-    const doc = kept && kept.clean === C.normText(text) ? kept.full : C.assDoc(text, core.assTemplateText());
+    let doc = kept && kept.clean === C.normText(text) ? kept.full : C.assDoc(text, core.assTemplateText());
+    // the template's own styles (Narrator) defined, else Import ASS reads such a line as Default
+    for (const st of C.STYLES.filter(x => x.own)) {
+      if (new RegExp('^Style:\\s*' + st.name + '\\s*,', 'mi').test(doc)) continue;
+      const at = [...doc.matchAll(/^Style:.*$/gm)].pop();
+      if (at) doc = doc.slice(0, at.index + at[0].length) + '\nStyle: ' + st.name + ',' + st.own + doc.slice(at.index + at[0].length);
+    }
     const fps = core.state && core.state.rules && core.state.rules.fps;
     if (!fps) return { error: 'Die Bildrate des Projekts ist (noch) nicht bekannt.' };
     const plan = core.impPlan(doc, fps, false);
     if (!plan.items.length) return { error: 'Keine Zeilen zum Einfügen.' };
-    for (const it of plan.items) trimItemLines(it.o);
+    for (const it of plan.items) { trimItemLines(it.o); ownStyle(it); }
     return { core, plan, fps };
   }
   // the \h of an ASS line's layout (padding at the start or end of a row) is not OOONA's text: taken off the ends of
@@ -933,6 +939,15 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
       lines.forEach((l, k) => { l.index = first + k; });
     }
     o.lines = lines;
+  }
+  // a line of a style of the template the grid's Import ASS has no place for (Narrator): what Set Styles gives it, its
+  // own style and tags in the ASS column and its colour (an exact copy made here has them already)
+  function ownStyle(it) {
+    const name = String((it.g && it.g.main && it.g.main.style) || '').trim().toLowerCase();
+    const st = !(it.g && it.g.srcOk) && name && C.STYLES.find(x => x.own && x.name.toLowerCase() === name);
+    if (!st) return;
+    it.column = C.assSetStyle(it.column || '', st.name, st.own, STYLE_NAMES, st.tags);
+    it.o.color = st.color;
   }
   // Import ASS adds the media start to the times of a file that counts from the video (fromVideo): as it does
   function mediaShift(project, plan, fps) {
