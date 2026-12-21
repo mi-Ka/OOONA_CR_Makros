@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.9.4
+# OOONA CR-Makros (Aegisub) – 0.9.5
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
@@ -245,6 +245,11 @@ Menü **Makros → Prüfen → Lange einzeilige Zeilen**. Statt einer Markierung
 - Die Liste aktualisiert sich live: ein umgebrochener Untertitel verschwindet sofort.
 - Das Fenster bleibt offen, während du arbeitest; an der Titelleiste verschieben, an der Ecke unten rechts vergrößern.
   Position, Größe und Einstellungen werden gespeichert.
+
+## Helles Design
+Schaltet man OOONA auf sein helles Design (OOONAs Lampen-Knopf oder **Light theme** in den Einstellungen der
+Grid-Erweiterung), werden die Fenster der CR-Makros ebenfalls hell: Menü, Dialoge, Tastenkürzel, Set Styles, Tagworks,
+Rechtsklick-Menü und der erweiterte Free text (mit dunkleren Tag-Farben). Zurück auf dunkel folgen sie ebenso.
 
 ## Hinweise
 - Untertitel mit freiem ASS-Text in der ASS-Spalte der Grid-Erweiterung werden dort danach als veraltet markiert

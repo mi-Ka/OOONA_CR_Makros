@@ -418,6 +418,8 @@
 #crx-makros .keys .none{color:#778;font-style:italic}
 #crx-makros .keys .leg{color:#9aa;font-size:11px;margin-top:6px}
 #crx-makros .keys .leg span{margin-right:12px}
+#crx-makros .keys .leg .lo{color:#f3c27a}
+#crx-makros .keys .leg .lg{color:#ff8a80}
 #crx-makros .toast{position:absolute;bottom:34px;left:0;white-space:nowrap;background:#23272bf2;border:1px solid #4a5056;border-radius:5px;
   padding:4px 10px;color:#9d9;pointer-events:none;opacity:0;transition:opacity .2s}
 #crx-makros .toast.on{opacity:1}
@@ -467,7 +469,7 @@ Untertiteltext nur Tasten mit Strg oder Alt und F-Tasten. Strg+C / Strg+X wirken
 Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
 <input class="ks" type="search" spellcheck="false" placeholder="Suchen: Funktion oder Taste (z. B. merge, Strg+M, Alt+6) – auch in OOONA und der Grid-Erweiterung">
 <div class="tbl"></div>
-<div class="leg"><span style="color:#f3c27a">■ ersetzt eine OOONA-Taste</span><span style="color:#ff8a80">■ auch in der Grid-Erweiterung belegt (beide reagieren)</span></div></div>
+<div class="leg"><span class="lo">■ ersetzt eine OOONA-Taste</span><span class="lg">■ auch in der Grid-Erweiterung belegt (beide reagieren)</span></div></div>
 <div class="tw"><h3>Tagworks</h3>
 <div class="d">Übergangsart und Dauer in ms (Start / Ende nur bei „custom“)</div>
 <div class="r"><span>Art <select data-o="type"><option>in</option><option>out</option><option>custom</option></select></span>
@@ -1797,6 +1799,52 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && cm.style.display !== 'none') { cmClose(); e.stopPropagation(); } }, true);
   window.addEventListener('blur', cmClose);
   window.addEventListener('resize', cmClose);
+
+  // ---------- OOONA's light theme (its lamp button, or the grid's Light theme box): our panels follow it ----------
+  // The light CSS is made from the dark one: each rule repeated under html.crx-light with its colours swapped, so a
+  // colour added later follows. On an accent (teal, the brown Makros button) the text stays white.
+  const LT_BG = { '#2b3035': '#e2e6e9', '#23272b': '#f6f7f8', '#23272bf2': '#f6f7f8f2', '#15181b': '#ffffff', '#1b1e21': '#ffffff',
+    '#2c3238': '#e6ecf0', '#3a6ea5': '#b3d4fc' };
+  const LT_LINE = { '#4a5056': '#b2bac0', '#555c63': '#b2bac0', '#3a3f44': '#c3c9ce', '#33383d': '#e1e4e7', '#30353a': '#e1e4e7',
+    '#3ec1d3': '#1e9fb2', '#7fd7ff': '#1e88c7', '#d9a520': '#b8860b', '#fff': '#1d2125', '#0009': '#0003', '#000c': '#0003',
+    '#000b': '#0003', '#000a': '#0003' };
+  const LT_TEXT = { '#ddd': '#1d2125', '#e8e8e8': '#1d2125', '#fff': '#1d2125', '#9aa': '#5b676e', '#aab': '#4c565d', '#778': '#6b757c',
+    '#678': '#5f7383', '#c99': '#a33a3a', '#9d9': '#1c7536', '#e0a23e': '#a35f00', '#f3c27a': '#8a5a00', '#ff8a80': '#c42424',
+    '#8b8': '#1c7536', '#8a9': '#4f6b5f', '#888': '#777777', '#6b7378': '#7a858b', '#ff6ec7': '#c2187f', '#7fd7ff': '#0868a0',
+    '#b5e08c': '#3d7a12', '#d7c58a': '#8a6d00', '#8a949c': '#6b757c' };
+  const LT_RE = /#[0-9a-fA-F]{3,8}\b/g;
+  const ltSwap = (v, t) => v.replace(LT_RE, c => t[c.toLowerCase()] || c);
+  function lightCss(src) {
+    const out = [];
+    for (const [, sel, body] of src.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const sels = sel.split(',').map(x => x.trim()).filter(x => /^#crx-/.test(x));
+      if (!sels.length) continue;
+      const decls = body.split(';').map(d => d.trim()).filter(d => d.includes(':')).map(d => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()]);
+      const bg = decls.find(([k]) => k === 'background' || k === 'background-color');
+      const bgc = bg && (bg[1].match(LT_RE) || [])[0];
+      const accent = !!bgc && !LT_BG[bgc.toLowerCase()];
+      const kept = [];
+      for (const [k, v] of decls) {
+        if (!v.match(LT_RE)) continue;
+        let nv;
+        if (k === 'background' || k === 'background-color') nv = ltSwap(v, LT_BG);
+        else if (k.startsWith('border') || k === 'box-shadow' || k === 'outline') nv = ltSwap(v, LT_LINE);
+        else if (k === 'color') nv = accent ? v : ltSwap(v, LT_TEXT);
+        else continue;
+        kept.push(`${k}:${nv}`);
+      }
+      if (accent && !decls.some(([k]) => k === 'color')) kept.push('color:#fff');
+      if (kept.length) out.push(`${sels.map(x => 'html.crx-light ' + x).join(',')}{${kept.join(';')}}`);
+    }
+    return out.join('\n');
+  }
+  const lightStyle = document.createElement('style');
+  lightStyle.textContent = [ui, xf, cm].map(el => lightCss(el.querySelector('style').textContent)).join('\n');
+  ui.appendChild(lightStyle);
+  const ooonaLight = () => !!document.querySelector('.root-container.light-theme') || document.documentElement.classList.contains('cr-light');
+  function followTheme() { document.documentElement.classList.toggle('crx-light', ooonaLight()); }
+  followTheme();
+  setInterval(followTheme, 500);
 
   // updates (bridge.js → update-worker.js): a newer signed version on GitHub shows "Update x.y.z" next to "Makros"
   const upd = ui.querySelector('.upd');
