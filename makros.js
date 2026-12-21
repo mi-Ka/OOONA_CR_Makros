@@ -188,7 +188,49 @@
       desc: 'Verdoppelt den ersten Buchstaben mit Bindestrich („H-Hallo“), auch nach „- “ oder „„“.',
       run: (subs, only) => linesMacro(subs, only, s => C.stutterLines(s.html)),
     },
+    {
+      id: 'freeIn', name: 'OOONA-Text → Free text', selOnly: true,
+      desc: 'Überträgt nur die Textänderungen aus OOONA in den Free text. Tags, \\h-Einrückungen und Leerzeilen bleiben, wo sie sind.',
+      run: (subs, only) => freeMacro(subs, only, 'in'),
+    },
+    {
+      id: 'freeOut', name: 'Free text → OOONA-Text', selOnly: true,
+      desc: 'Schreibt den Text des Free texts in OOONA (Kursiv aus \\i1; \\h am Zeilenrand und Leerzeilen nicht).',
+      run: (subs, only) => freeMacro(subs, only, 'out'),
+    },
   ];
+  // the two directions between a free line and OOONA's text; the fingerprint renewed (the grid shows it up to date)
+  function freeMacro(subs, only, dir) {
+    const key = assKeyOf(table().props.project);
+    const out = [];
+    if (!key) return out;
+    for (const s of subs) {
+      if (only && !only.has(s.index)) continue;
+      const raw = String(val(val(s.p, 'fields'), key) || '');
+      const col = raw ? C.splitAssColumn(raw) : null;
+      if (!col || !isFreeMain(col.main)) continue;
+      const html = arr(val(s.p, 'lines')).slice().sort((a, b) => (Number(val(a, 'index')) || 0) - (Number(val(b, 'index')) || 0))
+        .map(l => String(val(l, 'text') || ''));
+      if (dir === 'in') {
+        const r = C.freeSync(col.main, C.ooonaTextOf(html));
+        if (r.error) { out.push({ index: s.index, before: s.plain, error: true }); continue; }
+        const fp = fingerprint(val(s.p, 'lines'));
+        if (r.main == null && fp === col.fp) continue;
+        out.push({ index: s.index, id: s.id, before: s.plain, col: C.joinAssColumn(Object.assign({}, col, { main: r.main == null ? col.main : r.main, fp })),
+          colKey: key, freeBefore: col.main, freeAfter: r.main });
+      } else {
+        const rows = C.freeRowsHtml(col.main);
+        if (!rows.length) continue;
+        const same = rows.length === html.length && rows.every((r, k) => r === html[k]);
+        const p2 = same ? s.p : setLineTexts(s.p, rows);
+        const fp = fingerprint(val(p2, 'lines'));
+        if (same && fp === col.fp) continue;
+        out.push(Object.assign({ index: s.index, id: s.id, before: s.plain, col: C.joinAssColumn(Object.assign({}, col, { fp })), colKey: key },
+          same ? {} : { lines: rows, after: C.plainOf(rows) }));
+      }
+    }
+    return out;
+  }
   // a macro that gives each selected subtitle new lines (the whole list; their number may change)
   function linesMacro(subs, only, fn) {
     const out = [];
@@ -463,10 +505,12 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
 <button class="all" title="Alle Funde in OOONA auswählen">Alle auswählen</button></div><div class="rows"></div></div>`;
   const menu = ui.querySelector('.menu'), dlg = ui.querySelector('.dlg');
   const mBtn = id => { const m = MACROS.find(x => x.id === id); return `<button data-m="${m.id}" title="${h(m.desc)}">${h(m.name)}…</button>`; };
+  const mDlg = (id, label) => { const m = MACROS.find(x => x.id === id); return `<button data-m="${m.id}" title="${h(m.name)}: ${h(m.desc)}">${label}</button>`; };
   const mRun = (id, label) => { const m = MACROS.find(x => x.id === id); return `<button data-run="${m.id}" title="${h(m.name)}: ${h(m.desc)}">${label}</button>`; };
   const aRun = (id, label, title) => `<button data-a="${id}" title="${h(title)}">${label}</button>`;
   menu.innerHTML = '<div class="sec">Text</div>' + mBtn('typo') + mBtn('ellipsis') + mBtn('stutter') +
     '<div class="row">' + mRun('dashes', 'Dialogstriche „- “ an / aus') + '</div>' +
+    '<div class="row"><span class="rl">Free text</span>' + mDlg('freeIn', 'OOONA → Free text…') + mDlg('freeOut', 'Free text → OOONA…') + '</div>' +
     `<label><input type="checkbox" class="only"${prefs.onlySel ? ' checked' : ''}> Typographie / Ellipse nur auf ausgewählte</label>` +
     '<div class="sec">Zeilenumbruch (ausgewählte)</div>' +
     '<div class="row">' + mBtn('linebreak').replace('Automatische Zeilenumbrüche…', 'Automatisch…') +
@@ -874,7 +918,21 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     if (!fps) return { error: 'Die Bildrate des Projekts ist (noch) nicht bekannt.' };
     const plan = core.impPlan(doc, fps, false);
     if (!plan.items.length) return { error: 'Keine Zeilen zum Einfügen.' };
+    for (const it of plan.items) trimItemLines(it.o);
     return { core, plan, fps };
+  }
+  // the \h of an ASS line's layout (padding at the start or end of a row) is not OOONA's text: taken off the ends of
+  // its lines, rows of nothing else dropped (the free line keeps them). The fingerprint stays the same (it folds spaces).
+  function trimItemLines(o) {
+    if (!o || !Array.isArray(o.lines) || !o.lines.length) return;
+    const lines = o.lines.map(l => Object.assign({}, l, { text: C.trimEdgeHtml(l.text) })).filter(l => l.text);
+    if (!lines.length) return;
+    if (lines.length !== o.lines.length) {
+      const first = C.rowsFor(String(o.vAlign || 'Bottom'), Number(o.startLine) || 0, lines.length);
+      o.startLine = first;
+      lines.forEach((l, k) => { l.index = first + k; });
+    }
+    o.lines = lines;
   }
   // Import ASS adds the media start to the times of a file that counts from the video (fromVideo): as it does
   function mediaShift(project, plan, fps) {
@@ -1307,7 +1365,7 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     { id: 'line:dup', label: 'Duplizieren', keys: [], run: duplicateLines },
     { id: 'line:merge', label: 'Zusammenführen (ausgewählte zu einem)', keys: [], run: mergeLines },
     { sec: 'Text' },
-    ...['typo', 'ellipsis', 'stutter', 'dashes'].map(macroAction),
+    ...['typo', 'ellipsis', 'stutter', 'dashes', 'freeIn', 'freeOut'].map(macroAction),
     { sec: 'Zeilenumbruch (ausgewählte)' },
     ...['linebreak', 'shiftL', 'shiftR', 'unbreak'].map(macroAction),
     { sec: 'Timing und Auswahl' },
@@ -1674,6 +1732,7 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     { a: 'copy', label: 'Kopieren' }, { a: 'cut', label: 'Ausschneiden' }, { a: 'paste', label: 'Einfügen' },
     { a: 'pasteOver', label: 'Einfügen und überschreiben…' }, { a: 'pasteVideo', label: 'Einfügen am Videobild' }, '-',
     { a: 'line:dup', label: 'Duplizieren' }, { a: 'line:merge', label: 'Zusammenführen', min: 2 }, '-',
+    { a: 'macro:freeIn', label: 'OOONA-Text → Free text…' }, { a: 'macro:freeOut', label: 'Free text → OOONA-Text…' }, '-',
     { a: 'shift:selBack', label: '1 Bild früher' }, { a: 'shift:selFwd', label: '1 Bild später' }, '-',
     { a: 'delete', label: 'Löschen' },
   ];

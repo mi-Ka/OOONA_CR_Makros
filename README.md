@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.9.2
+# OOONA CR-Makros (Aegisub) – 0.9.3
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
@@ -41,6 +41,8 @@ Braucht die Grid-Erweiterung: Die Zeilen werden mit ihrem **Export ASS** in ASS-
   letzte Kopie zusätzlich, solange die Zwischenablage dieselben Zeilen enthält.
 - Beim Schreiben im Untertiteltext: Strg+C / Strg+X kopieren Zeilen nur, wenn **kein Text markiert** ist (sonst wie
   gewohnt den Text); Strg+V fügt Zeilen nur ein, wenn **ASS-Zeilen** in der Zwischenablage sind (sonst den Text).
+- `\h` am Anfang oder Ende einer Zeile (Einrückung im ASS-Layout) kommt nicht in OOONAs Text, Zeilen nur aus `\h`
+  entfallen; im Free text bleibt alles. Ein `\h` mitten im Text bleibt ein geschütztes Leerzeichen.
 - Alles ist ein Schritt für OOONAs Undo.
 - Ohne Fokus auf einem Eingabefeld kann Chrome einmal fragen, ob die Seite die Zwischenablage lesen darf: zulassen.
 
@@ -197,7 +199,8 @@ Alle ohne voreingestellte Taste (im Tastenkürzel-Fenster selbst vergeben), ein 
 
 ## Rechtsklick im Grid
 Rechtsklick auf eine Zeile der Grid-Liste öffnet ein Menü: Kopieren, Ausschneiden, Einfügen, Einfügen und
-überschreiben…, Einfügen am Videobild, Duplizieren, Zusammenführen, 1 Bild früher / später, Löschen (OOONAs eigenes,
+überschreiben…, Einfügen am Videobild, Duplizieren, Zusammenführen, Free text abgleichen (beide Richtungen),
+1 Bild früher / später, Löschen (OOONAs eigenes,
 mit seiner Rückfrage). Rechts stehen die im Tastenkürzel-Fenster vergebenen Tasten.
 - Ist die angeklickte Zeile nicht ausgewählt, wird sie es; in einer Mehrfachauswahl bleibt die Auswahl.
 - Was gerade nicht geht, ist grau (der Tooltip sagt warum), z. B. Zusammenführen bei nur einer Zeile.
@@ -215,6 +218,18 @@ Zeilen gibt es einen Scrollbalken. Das Grid darunter bleibt, wo es ist; verläss
 - Pfeil hoch/runter springen nicht zwischen den angezeigten Zeilen (das Feld ist einzeilig); Pos1/Ende gehen an
   Anfang/Ende der ganzen Zeile.
 - Ohne Haken sieht das Feld aus wie vorher. Die Vorschau in Tagworks ist ebenfalls farbig.
+
+### Free text und OOONA-Text abgleichen
+Für die ausgewählten Untertitel mit Free text (Menü **Text → Free text**, Rechtsklick im Grid oder eigene Tasten),
+mit Vorschau und einem Undo:
+- **OOONA → Free text…**: überträgt nur die Textänderungen aus OOONA in den Free text (Wort für Wort verglichen).
+  Tags, `\h`-Einrückungen und `\N`-Abstände bleiben, wo sie sind; ein in OOONA verschobener Umbruch wandert mit.
+  Anders als **Update** der Grid-Erweiterung, das die Zeile aus dem ersten Tag-Block und OOONAs Text neu baut.
+- **Free text → OOONA…**: schreibt den Text des Free texts in OOONA, so wie Einfügen ihn lesen würde (Kursiv aus
+  `\i1`, ohne `\h` am Rand und ohne Leerzeilen).
+- Danach passt der Fingerabdruck wieder: die Grid-Erweiterung zeigt die Zeile nicht mehr als geändert.
+- Kursiv-Änderungen in OOONA kommen nicht als Tags in den Free text. Bei stark umgeschriebenen Sätzen bleiben Tags
+  an ihrer alten Stelle stehen: die Vorschau zeigt es vorher.
 
 ## Prüfen
 

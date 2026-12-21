@@ -774,7 +774,189 @@
     return out;
   }
 
-  const api = { dashLines, unbreakLines, typoFree, assHighlight, autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
+  // ---------- a free line (the grid's ASS column) and OOONA's text ----------
+  // OOONA's text as Import ASS makes it: \h a non-breaking space, \N a new row, \n a space; rows trimmed at their ends
+  // (spaces, tabs and \h: ASS's layout, not text), blank rows dropped. Italics from \i (\r: upright).
+  const FT_EDGE = /^[ \t\u00a0]$/;
+  function ftNoTransforms(block) {
+    let out = '', i = 0;
+    for (;;) {
+      const s = block.indexOf('\\t(', i);
+      if (s < 0) return out + block.slice(i);
+      out += block.slice(i, s);
+      let depth = 0, j = s + 2;
+      for (; j < block.length; j++) {
+        if (block[j] === '(') depth++;
+        else if (block[j] === ')' && --depth === 0) break;
+      }
+      if (j >= block.length) return out;
+      i = j + 1;
+    }
+  }
+  // the line as elements: tag blocks, and letters ({ src, ch, italic, hidden: in a drawing })
+  function ftParse(main) {
+    const s = String(main || ''), els = [];
+    let i = 0, italic = false, drawing = false;
+    while (i < s.length) {
+      if (s[i] === '{') {
+        const e = s.indexOf('}', i + 1);
+        const end = e < 0 ? s.length : e + 1;
+        for (const raw of ftNoTransforms(s.slice(i + 1, e < 0 ? s.length : e)).split('\\').slice(1)) {
+          const t = raw.trim();
+          let m;
+          if ((m = t.match(/^i(\d*)(?![a-z])/))) italic = m[1] !== '' && Number(m[1]) !== 0;
+          else if ((m = t.match(/^p(\d+)/))) drawing = Number(m[1]) > 0;
+          else if (/^r/.test(t)) italic = false;
+        }
+        els.push({ src: s.slice(i, end), tag: true });
+        i = end;
+        continue;
+      }
+      let src = s[i], ch = s[i];
+      if (s[i] === '\\' && /[Nnh]/.test(s[i + 1] || '')) {
+        src = s.slice(i, i + 2);
+        ch = s[i + 1] === 'N' ? '\n' : s[i + 1] === 'n' ? ' ' : '\u00a0';
+      } else if (s.codePointAt(i) > 0xffff) src = ch = s.slice(i, i + 2);
+      els.push({ src, ch, italic, hidden: drawing });
+      i += src.length;
+    }
+    return els;
+  }
+  // the visible text: [{ ch, els, italic }], one '\n' between rows; that '\n' holds what lies between the two rows
+  // (the end of the first, the breaks and blank rows, the start of the next), tags aside
+  function ftVisible(main) {
+    const els = ftParse(main);
+    const rows = [[]];
+    els.forEach((e, k) => {
+      if (e.tag || e.hidden) return;
+      if (e.ch === '\n') rows.push([]);
+      else rows[rows.length - 1].push(k);
+    });
+    const kept = [];
+    for (const r of rows) {
+      let a = 0, b = r.length;
+      while (a < b && FT_EDGE.test(els[r[a]].ch)) a++;
+      while (b > a && FT_EDGE.test(els[r[b - 1]].ch)) b--;
+      if (a < b) kept.push(r.slice(a, b));
+    }
+    const vis = [];
+    kept.forEach((r, n) => {
+      if (n) {
+        const own = [];
+        for (let k = kept[n - 1][kept[n - 1].length - 1] + 1; k < r[0]; k++) if (!els[k].tag && !els[k].hidden) own.push(k);
+        vis.push({ ch: '\n', els: own });
+      }
+      for (const k of r) vis.push({ ch: els[k].ch, els: [k], italic: els[k].italic });
+    });
+    return { els, vis };
+  }
+  // the free line's text as OOONA would have it (rows joined with '\n')
+  function freeTextOf(main) {
+    return ftVisible(main).vis.map(v => v.ch).join('');
+  }
+  const ftEsc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // the free line as OOONA's lines (HTML, italics as OOONA writes them)
+  function freeRowsHtml(main) {
+    const rows = [[]];
+    for (const v of ftVisible(main).vis) {
+      if (v.ch === '\n') { rows.push([]); continue; }
+      const row = rows[rows.length - 1], last = row[row.length - 1];
+      if (last && last.i === v.italic) last.t += v.ch;
+      else row.push({ t: v.ch, i: v.italic });
+    }
+    return rows.filter(r => r.length)
+      .map(r => r.map(x => (x.i ? `<span style="font-style:italic">${ftEsc(x.t)}</span>` : ftEsc(x.t))).join(''));
+  }
+  // OOONA's lines (HTML) as text: each trimmed at its ends, empty ones dropped, joined with '\n'
+  function ooonaTextOf(htmlLines) {
+    const t = typeof document !== 'undefined' ? document.createElement('template') : null;
+    const plain = h => {
+      const s = String(h || '').replace(/<br\s*\/?>/gi, ' ');
+      if (t) { t.innerHTML = s; return t.content.textContent; }
+      return s.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, '\u00a0').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    };
+    return htmlLines.map(h => plain(h).replace(/^[ \t\u00a0]+|[ \t\u00a0]+$/g, '')).filter(Boolean).join('\n');
+  }
+  // a line's HTML without spaces / non-breaking spaces at its two ends (\h of the ASS layout); '' when nothing is left
+  function trimEdgeHtml(html) {
+    let s = String(html || ''), prev;
+    const sp = '(?:[ \\t\\u00a0]|&nbsp;|&#160;)+';
+    const lead = new RegExp('^((?:<[^>]*>)*)' + sp), tail = new RegExp(sp + '((?:<[^>]*>)*)$');
+    do { prev = s; s = s.replace(lead, '$1').replace(tail, '$1'); } while (s !== prev);
+    return s.replace(/<[^>]*>/g, '') ? s : '';
+  }
+  // words, single spaces and signs, line breaks: what the comparison takes as one piece
+  const ftWordCh = ch => /[\p{L}\p{N}\p{M}]/u.test(ch);
+  function ftTokens(chars) {
+    const out = [];
+    for (let k = 0; k < chars.length; k++) {
+      const last = out[out.length - 1];
+      if (last && ftWordCh(chars[k]) && ftWordCh(chars[k - 1])) { last.text += chars[k]; last.to = k + 1; }
+      else out.push({ text: chars[k], from: k, to: k + 1 });
+    }
+    return out;
+  }
+  // the pieces both have, in order (longest common subsequence): for each old piece kept or not, and what is put in
+  // before old piece k (ins[k], k = n: at the end)
+  function ftDiff(a, b) {
+    const n = a.length, m = b.length;
+    if ((n + 1) * (m + 1) > 4e6) return null;
+    const w = m + 1, L = new Uint16Array((n + 1) * w);
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) {
+        L[i * w + j] = a[i] === b[j] ? L[(i + 1) * w + j + 1] + 1 : Math.max(L[(i + 1) * w + j], L[i * w + j + 1]);
+      }
+    }
+    const keep = new Array(n).fill(false), ins = Array.from({ length: n + 1 }, () => []);
+    let i = 0, j = 0;
+    while (i < n || j < m) {
+      if (i < n && j < m && a[i] === b[j]) { keep[i] = true; i++; j++; }
+      else if (i < n && (j >= m || L[(i + 1) * w + j] >= L[i * w + j + 1])) i++;
+      else { ins[i].push(b[j]); j++; }
+    }
+    return { keep, ins };
+  }
+  // OOONA's text (rows joined with '\n') into the free line: only what changed is changed; the tags, the \h of the
+  // layout and the empty rows stay where they are. { main } (null: nothing changed) or { error }
+  function freeSync(main, text) {
+    const { els, vis } = ftVisible(main);
+    const old = vis.map(v => v.ch);
+    const want = [...String(text || '')];
+    if (old.join('') === want.join('')) return { main: null };
+    const ta = ftTokens(old), tb = ftTokens(want);
+    const d = ftDiff(ta.map(t => t.text), tb.map(t => t.text));
+    if (!d) return { error: 'zu lang zum Vergleichen' };
+    const toAss = s => s.replace(/\n/g, '\\N').replace(/\u00a0/g, '\\h').replace(/\{/g, '(').replace(/\}/g, ')');
+    const n = ta.length;
+    // each old piece: its first and last element; what goes before it / after it
+    const first = [], lastEl = [], before = new Map(), after = new Map();
+    ta.forEach((t, k) => {
+      const ks = [];
+      for (let v = t.from; v < t.to; v++) ks.push(...vis[v].els);
+      first[k] = Math.min(...ks);
+      lastEl[k] = Math.max(...ks);
+    });
+    const tokOfEl = new Map();
+    ta.forEach((t, k) => { for (let v = t.from; v < t.to; v++) for (const e of vis[v].els) tokOfEl.set(e, k); });
+    let tail = '';
+    for (let k = 0; k <= n; k++) {
+      if (!d.ins[k].length) continue;
+      const s = toAss(d.ins[k].join(''));
+      if (!n) { tail += s; continue; }
+      // typed at the end of what comes before (its formatting), at the start of a row before its first piece
+      if (k === 0 || (k < n && ta[k - 1].text === '\n')) before.set(first[k], (before.get(first[k]) || '') + s);
+      else after.set(lastEl[k - 1], (after.get(lastEl[k - 1]) || '') + s);
+    }
+    let out = '';
+    els.forEach((e, k) => {
+      if (before.has(k)) out += before.get(k);
+      if (e.tag || !tokOfEl.has(k) || d.keep[tokOfEl.get(k)]) out += e.src;
+      if (after.has(k)) out += after.get(k);
+    });
+    return { main: out + tail };
+  }
+
+  const api = { freeTextOf, freeRowsHtml, ooonaTextOf, trimEdgeHtml, freeSync, dashLines, unbreakLines, typoFree, assHighlight, autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
     shiftItems, rowsFor, typoAss, typoString, typoLines, endsIncomplete, ellipsisLines, longSingle, plainOf, encode, decode,
     STYLES, assColor, lineItalic, setLineItalic, isTop, SCREEN_LINES, splitAssColumn, joinAssColumn, assSetStyle };
   root.CRMakrosCore = api;
