@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.9.7
+# OOONA CR-Makros (Aegisub) – 0.9.8
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
@@ -43,8 +43,8 @@ Braucht die Grid-Erweiterung: Die Zeilen werden mit ihrem **Export ASS** in ASS-
   gewohnt den Text); Strg+V fügt Zeilen nur ein, wenn **ASS-Zeilen** in der Zwischenablage sind (sonst den Text).
 - Zeilen im Style **Narrator** (z. B. aus einem Aegisub-Script) bekommen beim Einfügen dasselbe wie mit Set Styles:
   den eigenen Style und die Tags `\3c&H000050&\4c&H000050&` in der ASS-Spalte und die Farbe.
-- Zeilen im Style **TypePlaceholder** werden zu **Forced** (s. Set Styles). Nur Zeilen mit Typeset-Tags behalten
-  zusätzlich ihren Style in der ASS-Spalte, damit das Typeset gleich aussieht.
+- Zeilen im Style **TypePlaceholder** werden zu **Forced** (s. Set Styles): FO, oben, mit dem Aussehen von „Top“.
+  Eigene Tags bleiben. Kopiert und exportiert kommen sie wieder als TypePlaceholder heraus.
 - `\h` am Anfang oder Ende einer Zeile (Einrückung im ASS-Layout) kommt nicht in OOONAs Text, Zeilen nur aus `\h`
   entfallen; im Free text bleibt alles. Ein `\h` mitten im Text bleibt ein geschütztes Leerzeichen.
 - Alles ist ein Schritt für OOONAs Undo.
@@ -118,7 +118,7 @@ OOONA kennt keine Styles. Gesetzt wird, woran der „Export ASS“ der Grid-Erwe
 | Overlap / Overlap Internal / Overlap Top | – / ja / – | unten / unten / oben | 1 | **3** | #E3EDF3 |
 | Flashback / Flashback Internal / Flashback Top | – / ja / – | unten / unten / oben | **2** | 1 | #EBECF7 |
 | Narrator | ja | unten | 1 | 1 | #F9F2F2, dazu eigener Style in der ASS-Spalte (s. u.) |
-| Forced (wie Top, mit **FO**) | nein | oben | 1 | 1, bei Überlappung **2** | weiß (keine) |
+| Forced (wie Top, mit **FO**) | nein | oben | 1 | 1, bei Überlappung **2** | weiß (keine), im ASS TypePlaceholder (s. u.) |
 
 - **Kursiv**: ein kursiver Style macht den ganzen Untertitel kursiv; ein nicht kursiver nimmt die Kursivschrift nur
   weg, wenn der Untertitel ganz kursiv war (einzelne kursive Wörter bleiben, wie Inline-Tags in Aegisub).
@@ -140,8 +140,9 @@ OOONA kennt keine Styles. Gesetzt wird, woran der „Export ASS“ der Grid-Erwe
   daraus wieder eine Dialogzeile: FO, der Font und die Position des Schilds gehen weg, die Zeile bekommt den gewählten
   Style. `\pos` und andere Tags in der ASS-Spalte bleiben.
 - **Forced**: wie Top, dazu FO. Läuft gleichzeitig eine Zeile auf Spur 1, kommt der Untertitel auf **Spur 2**, sonst
-  auf Spur 1. Auch ein vorhandenes Schild rückt dabei nach oben in die Mitte und bekommt Font 1. Export ASS schreibt
-  den Style „Top“.
+  auf Spur 1. Auch ein vorhandenes Schild rückt dabei nach oben in die Mitte und bekommt Font 1. In der ASS-Spalte
+  steht der Style `TypePlaceholder` mit dem Aussehen von Top: Export ASS und Kopieren schreiben TypePlaceholder. In
+  einem Aegisub-Script gilt für kopierte Zeilen dessen eigener TypePlaceholder (CR-Vorlage: schwarz, ohne Border).
 
 ### Automatische Zeilenumbrüche, Umbruch nach links / rechts – aus `cr_linebreak.lua` 3.1.1 (lachs0r, Shadet)
 Wirken wie in Aegisub nur auf die **ausgewählten** Untertitel. Im Menü öffnen sie die Vorschau; per Tastenkürzel

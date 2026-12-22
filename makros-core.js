@@ -234,9 +234,13 @@
     ['Forced', '&H00FFFFFF', 'main', false, true, null, [], true],
   ].map(([name, c1, family, italic, top, own, tags, fo]) =>
     ({ name, color: assColor(c1), family, italic, top, own: own || null, tags: tags || [], fo: !!fo }));
-  // the template's style for signs: a pasted line of it becomes "Forced"
+  // the template's style for signs: "Forced" in ASS. In OOONA its lines have the look of Top (`topDef`) under this name,
+  // so they come out as TypePlaceholder again; `own` (black, no border) only reads a pasted line whose style is not given
   const PLACEHOLDER = { name: 'TypePlaceholder',
+    top: 'Arial Bold,23,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,2.5,0,8,0,0,20,1',
     own: 'Arial Bold,19,&H00000000,&H000000FF,&H00FFFFFF,&H00FFFFFF,0,0,0,0,100,100,0,0,1,0,0,8,10,10,20,1' };
+  // the definition of Top in the grid's template (the German one's when it has none)
+  const topDef = template => (/^Style:[ \t]*Top[ \t]*,(.*)$/mi.exec(String(template || '')) || [])[1]?.trim() || PLACEHOLDER.top;
   // every tag a style of the template puts in the ASS column (taken out again when another style is set)
   const STYLE_TAGS = [...new Set(STYLES.flatMap(st => st.tags))];
   // `own`: a style the grid's Export ASS cannot derive from OOONA; it goes in the ASS column as the subtitle's own style
@@ -971,6 +975,6 @@
 
   const api = { upperLines, freeTextOf, freeRowsHtml, ooonaTextOf, trimEdgeHtml, freeSync, dashLines, unbreakLines, typoFree, assHighlight, autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
     shiftItems, rowsFor, typoAss, typoString, typoLines, endsIncomplete, ellipsisLines, longSingle, plainOf, encode, decode,
-    STYLES, PLACEHOLDER, assColor, lineItalic, setLineItalic, isTop, SCREEN_LINES, splitAssColumn, joinAssColumn, assSetStyle };
+    STYLES, PLACEHOLDER, topDef, assColor, lineItalic, setLineItalic, isTop, SCREEN_LINES, splitAssColumn, joinAssColumn, assSetStyle };
   root.CRMakrosCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

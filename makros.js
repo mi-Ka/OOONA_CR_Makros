@@ -754,7 +754,8 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
   // FO: on for a sign style (its font and place stay when it was FO), off for every other one, which makes the subtitle
   // dialogue again: that style's font and row (centred), track 1 (3: Overlap). \pos and other tags stay.
   const isFo = p => arr(val(p, 'tags')).map(String).includes('Forced');
-  function styleEdit(p, st, others) {
+  // `own`: { name, def }, the style's own one in the ASS column, or null
+  function styleEdit(p, st, others, own) {
     let q = p;
     const wasFo = isFo(p);
     const lines0 = val(p, 'lines');
@@ -786,15 +787,16 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     }
     const color = val(p, 'color') ? String(val(p, 'color')).toUpperCase() : null;
     if (color !== st.color) q = q.set('color', st.color);
-    // Narrator: its own style in the grid's ASS column (Export ASS: Style Narrator, with its outline colour); another
+    // Narrator, Forced: an own style in the grid's ASS column (Export ASS: Style Narrator, TypePlaceholder); another
     // style of the template takes it away again. Without the ASS column (the grid never used in the project): skipped.
     if (assKey) {
       const fields = val(q, 'fields'), raw = String(val(fields, assKey) || '');
-      const next = C.assSetStyle(raw, st.own ? st.name : null, st.own, STYLE_NAMES, st.tags);
+      const next = C.assSetStyle(raw, own ? own.name : null, own && own.def, STYLE_NAMES, st.tags);
       if (next !== raw) q = fields ? q.set('fields', fields.set(assKey, next)) : q.set('fields', q.toMap().clear().set(assKey, next));
     }
     return q;
   }
+  const forcedDef = () => { const core = gridCore(); return C.topDef(core ? core.assTemplateText() : ''); };
   const STYLE_NAMES = new Set(C.STYLES.map(s => s.name).concat(C.PLACEHOLDER.name));
   // the ASS column added to the project when it has none, as the grid does the first time it writes typesetting
   // (OOONA's own settings action, as Project Settings > Apply); returns its key or null
@@ -856,7 +858,8 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     const t = styleTargets(), c = table();
     if (!t || !c || !t.subs.length) return { msg: 'Keine Untertitel ausgewählt.', bad: true };
     ensureWorkMode();
-    assKey = st.own ? ensureAssColumn(c) : assKeyOf(c.props.project);
+    const own = st.fo ? { name: C.PLACEHOLDER.name, def: forcedDef() } : st.own ? { name: st.name, def: st.own } : null;
+    assKey = own ? ensureAssColumn(c) : assKeyOf(c.props.project);
     const want = new Set(t.subs.map(s => s.index)), now = new Date().toISOString();
     // is a line of track 1 on screen with p? (of the selected ones: those already put there)
     const talk = arr(c.props.project.getIn(['subtitles', 'paragraphs'])).filter(x => !want.has(val(x, 'index')) && (Number(val(x, 'track')) || 1) === 1);
@@ -864,7 +867,7 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     let n = 0;
     const next = c.props.project.getIn(['subtitles', 'paragraphs']).map(p => {
       if (!want.has(val(p, 'index'))) return p;
-      const q = styleEdit(p, st, others);
+      const q = styleEdit(p, st, others, own);
       if ((Number(val(q, 'track')) || 1) === 1) talk.push(q);
       if (q === p) return p;
       n++;
@@ -876,7 +879,7 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
       c.props.fire('ACTIONS/SET_PARAGRAPHS', {}, undefined, { paragraphs: next });
     }
     return { msg: (n ? `„${st.name}“ auf ${n} Untertitel gesetzt${t.fo && !st.fo ? `, bei ${t.fo} FO entfernt` : ''} (1× Undo).` : `Alle hatten schon „${st.name}“.`) +
-      (st.own && !assKey ? ' Die ASS-Spalte ließ sich nicht anlegen: der eigene Style fehlt im Export.' : ''), bad: !!(st.own && !assKey) };
+      (own && !assKey ? ' Die ASS-Spalte ließ sich nicht anlegen: der eigene Style fehlt im Export.' : ''), bad: !!(own && !assKey) };
   }
 
 
@@ -989,11 +992,11 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     it.column = C.assSetStyle(it.column || '', st.name, def, STYLE_NAMES, st.tags);
     it.o.color = st.color;
   }
-  // a pasted TypePlaceholder line: "Forced" (FO, Font 1, top centre, white). A typeset one (tags, layers) keeps its
-  // style in the ASS column: its look is part of the typesetting.
+  // a pasted TypePlaceholder line: "Forced" (FO, Font 1, top centre, white): the style's name kept in the ASS column, with
+  // the look of Top. Its tags stay.
   function forcedStyle(it) {
-    const o = it.o, col = C.splitAssColumn(it.column || '');
-    if (!col.main && !col.extras.length) it.column = C.assSetStyle(it.column || '', null, null, STYLE_NAMES, []);
+    const o = it.o;
+    it.column = C.assSetStyle(it.column || '', C.PLACEHOLDER.name, forcedDef(), STYLE_NAMES, []);
     if (!it.forced) {
       it.forced = o.forced = true;
       o.tags = ['Forced'].concat(o.tags || []);
