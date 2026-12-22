@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.9.6
+# OOONA CR-Makros (Aegisub) – 0.9.7
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
@@ -43,6 +43,8 @@ Braucht die Grid-Erweiterung: Die Zeilen werden mit ihrem **Export ASS** in ASS-
   gewohnt den Text); Strg+V fügt Zeilen nur ein, wenn **ASS-Zeilen** in der Zwischenablage sind (sonst den Text).
 - Zeilen im Style **Narrator** (z. B. aus einem Aegisub-Script) bekommen beim Einfügen dasselbe wie mit Set Styles:
   den eigenen Style und die Tags `\3c&H000050&\4c&H000050&` in der ASS-Spalte und die Farbe.
+- Zeilen im Style **TypePlaceholder** werden zu **Forced** (s. Set Styles). Nur Zeilen mit Typeset-Tags behalten
+  zusätzlich ihren Style in der ASS-Spalte, damit das Typeset gleich aussieht.
 - `\h` am Anfang oder Ende einer Zeile (Einrückung im ASS-Layout) kommt nicht in OOONAs Text, Zeilen nur aus `\h`
   entfallen; im Free text bleibt alles. Ein `\h` mitten im Text bleibt ein geschütztes Leerzeichen.
 - Alles ist ein Schritt für OOONAs Undo.
@@ -116,6 +118,7 @@ OOONA kennt keine Styles. Gesetzt wird, woran der „Export ASS“ der Grid-Erwe
 | Overlap / Overlap Internal / Overlap Top | – / ja / – | unten / unten / oben | 1 | **3** | #E3EDF3 |
 | Flashback / Flashback Internal / Flashback Top | – / ja / – | unten / unten / oben | **2** | 1 | #EBECF7 |
 | Narrator | ja | unten | 1 | 1 | #F9F2F2, dazu eigener Style in der ASS-Spalte (s. u.) |
+| Forced (wie Top, mit **FO**) | nein | oben | 1 | 1, bei Überlappung **2** | weiß (keine) |
 
 - **Kursiv**: ein kursiver Style macht den ganzen Untertitel kursiv; ein nicht kursiver nimmt die Kursivschrift nur
   weg, wenn der Untertitel ganz kursiv war (einzelne kursive Wörter bleiben, wie Inline-Tags in Aegisub).
@@ -133,8 +136,12 @@ OOONA kennt keine Styles. Gesetzt wird, woran der „Export ASS“ der Grid-Erwe
   alles andere in der Spalte (z. B. `\pos`, ein fremder eigener Style) bleibt.
   Hat das Projekt noch keine ASS-Spalte, legt das Makro sie an, wie es die Grid-Erweiterung beim ersten Typesetting
   tut (OOONAs Aktion „Project Settings > Apply“).
-- Schilder (FO + Font 2) in der Auswahl werden übersprungen. TypePlaceholder gibt es nicht (dafür der „Sign“-Knopf
-  der Grid-Erweiterung).
+- **FO**: Alle Styles wirken auch auf FO-Zeilen (Schilder, Credits, Songs). Jeder Style außer Forced macht
+  daraus wieder eine Dialogzeile: FO, der Font und die Position des Schilds gehen weg, die Zeile bekommt den gewählten
+  Style. `\pos` und andere Tags in der ASS-Spalte bleiben.
+- **Forced**: wie Top, dazu FO. Läuft gleichzeitig eine Zeile auf Spur 1, kommt der Untertitel auf **Spur 2**, sonst
+  auf Spur 1. Auch ein vorhandenes Schild rückt dabei nach oben in die Mitte und bekommt Font 1. Export ASS schreibt
+  den Style „Top“.
 
 ### Automatische Zeilenumbrüche, Umbruch nach links / rechts – aus `cr_linebreak.lua` 3.1.1 (lachs0r, Shadet)
 Wirken wie in Aegisub nur auf die **ausgewählten** Untertitel. Im Menü öffnen sie die Vorschau; per Tastenkürzel
@@ -204,6 +211,10 @@ Rechtsklick auf eine Zeile der Grid-Liste öffnet ein Menü: Kopieren, Ausschnei
 überschreiben…, Einfügen am Videobild, Duplizieren, Zusammenführen, Free text abgleichen (beide Richtungen),
 1 Bild früher / später, Löschen (OOONAs eigenes,
 mit seiner Rückfrage). Rechts stehen die im Tastenkürzel-Fenster vergebenen Tasten.
+- **Großbuchstaben (FO)** erscheint nur, wenn FO-Zeilen ausgewählt sind: schreibt ihren OOONA-Text in
+  Großbuchstaben. Der Free text bleibt unverändert und gilt weiter als aktuell. Andere ausgewählte Zeilen bleiben, wie
+  sie sind; ß wird zu SS.
+  Auch als eigene Taste belegbar.
 - Ist die angeklickte Zeile nicht ausgewählt, wird sie es; in einer Mehrfachauswahl bleibt die Auswahl.
 - Was gerade nicht geht, ist grau (der Tooltip sagt warum), z. B. Zusammenführen bei nur einer Zeile.
 - Einfügen aus dem Menü liest die Zwischenablage selbst: Chrome fragt beim ersten Mal, ob OOONA sie lesen darf.

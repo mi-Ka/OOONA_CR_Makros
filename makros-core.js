@@ -230,8 +230,13 @@
     ['Narrator', '&H00F2F2F9', 'main', true, false,
       'Arial Bold,23,&H00F2F2F9,&H000000FF,&H00000050,&H00000050,-1,-1,0,0,100,100,0,0,1,2.5,0,2,0,0,20,1',
       ['\\3c&H000050&', '\\4c&H000050&']],
-  ].map(([name, c1, family, italic, top, own, tags]) =>
-    ({ name, color: assColor(c1), family, italic, top, own: own || null, tags: tags || [] }));
+    // Top with FO; on track 2 when it overlaps a line of track 1 (not a style of the template)
+    ['Forced', '&H00FFFFFF', 'main', false, true, null, [], true],
+  ].map(([name, c1, family, italic, top, own, tags, fo]) =>
+    ({ name, color: assColor(c1), family, italic, top, own: own || null, tags: tags || [], fo: !!fo }));
+  // the template's style for signs: a pasted line of it becomes "Forced"
+  const PLACEHOLDER = { name: 'TypePlaceholder',
+    own: 'Arial Bold,19,&H00000000,&H000000FF,&H00FFFFFF,&H00FFFFFF,0,0,0,0,100,100,0,0,1,0,0,8,10,10,20,1' };
   // every tag a style of the template puts in the ASS column (taken out again when another style is set)
   const STYLE_TAGS = [...new Set(STYLES.flatMap(st => st.tags))];
   // `own`: a style the grid's Export ASS cannot derive from OOONA; it goes in the ASS column as the subtitle's own style
@@ -956,8 +961,16 @@
     return { main: out + tail };
   }
 
-  const api = { freeTextOf, freeRowsHtml, ooonaTextOf, trimEdgeHtml, freeSync, dashLines, unbreakLines, typoFree, assHighlight, autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
+  // ---------- capitals (signs) ----------
+  // the lines in capitals (HTML, or null = unchanged), the formatting kept; null when nothing changes. ß becomes SS
+  function upperLines(lineHtmls) {
+    const enc = encode(lineHtmls);
+    const lines = rebuild(enc, enc.nodes.map(n => n.old.toUpperCase()));
+    return lines.some(l => l != null) ? lines : null;
+  }
+
+  const api = { upperLines, freeTextOf, freeRowsHtml, ooonaTextOf, trimEdgeHtml, freeSync, dashLines, unbreakLines, typoFree, assHighlight, autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
     shiftItems, rowsFor, typoAss, typoString, typoLines, endsIncomplete, ellipsisLines, longSingle, plainOf, encode, decode,
-    STYLES, assColor, lineItalic, setLineItalic, isTop, SCREEN_LINES, splitAssColumn, joinAssColumn, assSetStyle };
+    STYLES, PLACEHOLDER, assColor, lineItalic, setLineItalic, isTop, SCREEN_LINES, splitAssColumn, joinAssColumn, assSetStyle };
   root.CRMakrosCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

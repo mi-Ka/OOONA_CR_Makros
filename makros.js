@@ -189,6 +189,24 @@
       run: (subs, only) => linesMacro(subs, only, s => C.stutterLines(s.html)),
     },
     {
+      id: 'upper', name: 'Großbuchstaben (FO)', selOnly: true, direct: true,
+      desc: 'Schreibt die ausgewählten FO-Untertitel (Schilder) in Großbuchstaben, nur den OOONA-Text: der Free text bleibt, wie er ist. Andere Untertitel auch.',
+      // the free line keeps its letters (typesetting may need them) and still counts as up to date (fingerprint renewed)
+      run(subs, only) {
+        const out = [];
+        for (const s of subs) {
+          if (!s.forced || (only && !only.has(s.index))) continue;
+          let lines, free;
+          try { lines = C.upperLines(s.html); free = typoFreeChange(s.p, lines, () => null); } catch (e) { out.push({ index: s.index, before: s.plain, error: true }); continue; }
+          if (lines || free) {
+            out.push(Object.assign({ index: s.index, id: s.id, before: s.plain, lines,
+              after: lines ? C.plainOf(s.html.map((h, k) => lines[k] ?? h)) : s.plain }, free));
+          }
+        }
+        return out;
+      },
+    },
+    {
       id: 'freeIn', name: 'OOONA-Text → Free text', selOnly: true,
       desc: 'Überträgt nur die Textänderungen aus OOONA in den Free text. Tags, \\h-Einrückungen und Leerzeilen bleiben, wo sie sind.',
       run: (subs, only) => freeMacro(subs, only, 'in'),
@@ -262,13 +280,13 @@
   // Typographie on a subtitle's Free text (the grid's free line in the ASS column): { col, freeBefore, freeAfter } or
   // null. A free line that matched OOONA's text keeps matching it (the fingerprint of the corrected text); one already
   // out of date stays shown so
-  function typoFreeChange(p, lines) {
+  function typoFreeChange(p, lines, fn = C.typoFree) {
     const key = assKeyOf(table().props.project);
     const raw = key ? String(val(val(p, 'fields'), key) || '') : '';
     if (!raw) return null;
     const col = C.splitAssColumn(raw);
     if (!isFreeMain(col.main)) return null;
-    const main = C.typoFree(col.main);
+    const main = fn(col.main);
     const oldFp = fingerprint(val(p, 'lines'));
     const newFp = lines ? fingerprint(val(withLines(p, lines), 'lines')) : oldFp;
     const fp = col.fp && col.fp === oldFp ? newFp : col.fp;
@@ -733,8 +751,12 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
   // As the grid's Export ASS reads them back: italics (fully italic = Internal), top (zone 7-9 = Top), Font 2 =
   // Flashback, track 3 = Overlap, and the style's text colour. Only what differs changes: italics already partial
   // stay when the style is not italic (they are inline tags in ASS), a custom position low on the screen stays.
-  function styleEdit(p, st) {
+  // FO: on for a sign style (its font and place stay when it was FO), off for every other one, which makes the subtitle
+  // dialogue again: that style's font and row (centred), track 1 (3: Overlap). \pos and other tags stay.
+  const isFo = p => arr(val(p, 'tags')).map(String).includes('Forced');
+  function styleEdit(p, st, others) {
     let q = p;
+    const wasFo = isFo(p);
     const lines0 = val(p, 'lines');
     let lines = lines0.map(l => {
       const t = String(val(l, 'text') || ''), it = C.lineItalic(t);
@@ -744,15 +766,24 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     const font = st.family === 'flashback' ? 2 : 1;
     lines = lines.map(l => (Number(val(l, 'font')) === font ? l : l.set('font', font)));
     const n = lines.size;
-    if (C.isTop(String(val(p, 'vAlign') || 'Bottom'), Number(val(p, 'startLine')) || 0, n) !== st.top) {
+    // a sign's own place goes: FO taken off, or "Forced" (top centre)
+    const place = wasFo || st.fo;
+    if (place) lines = lines.map(l => (String(val(l, 'align') || 'Center') === 'Center' ? l : l.set('align', 'Center')));
+    if (place || (C.isTop(String(val(p, 'vAlign') || 'Bottom'), Number(val(p, 'startLine')) || 0, n) !== st.top)) {
       const first = st.top ? 1 : C.SCREEN_LINES - n + 1;
-      lines = lines.map((l, k) => l.set('index', first + k));
-      q = q.set('vAlign', st.top ? 'Top' : 'Bottom').set('startLine', first);
+      lines = lines.map((l, k) => (Number(val(l, 'index')) === first + k ? l : l.set('index', first + k)));
+      if (val(p, 'vAlign') !== (st.top ? 'Top' : 'Bottom')) q = q.set('vAlign', st.top ? 'Top' : 'Bottom');
+      if (Number(val(p, 'startLine')) !== first) q = q.set('startLine', first);
     }
     if (arr(lines).some((l, k) => l !== lines0.get(k))) q = q.set('lines', lines);
     const track = Number(val(p, 'track')) || 1;
-    if (st.family === 'overlap' && track !== 3) q = q.set('track', 3);
-    else if (st.family !== 'overlap' && track === 3) q = q.set('track', 1);
+    // CR: FO on track 2 only while a line of track 1 is on screen, else on track 1
+    const want = st.family === 'overlap' ? 3 : st.fo ? (others(p) ? 2 : 1) : wasFo || track === 3 ? 1 : track;
+    if (track !== want) q = q.set('track', want);
+    if (wasFo !== st.fo) {
+      const tags = val(p, 'tags') || lines0.clear();
+      q = q.set('tags', st.fo ? tags.push('Forced') : tags.filter(t => String(t) !== 'Forced'));
+    }
     const color = val(p, 'color') ? String(val(p, 'color')).toUpperCase() : null;
     if (color !== st.color) q = q.set('color', st.color);
     // Narrator: its own style in the grid's ASS column (Export ASS: Style Narrator, with its outline colour); another
@@ -764,7 +795,7 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     }
     return q;
   }
-  const STYLE_NAMES = new Set(C.STYLES.map(s => s.name));
+  const STYLE_NAMES = new Set(C.STYLES.map(s => s.name).concat(C.PLACEHOLDER.name));
   // the ASS column added to the project when it has none, as the grid does the first time it writes typesetting
   // (OOONA's own settings action, as Project Settings > Apply); returns its key or null
   function ensureAssColumn(c) {
@@ -793,22 +824,22 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
   const sty = ui.querySelector('.sty'), styRes = sty.querySelector('.res');
   sty.querySelector('.grid').innerHTML = C.STYLES.map((st, k) => `<button data-k="${k}" title="${h(st.name)}: ` +
     `${st.italic ? 'kursiv' : 'nicht kursiv'}, ${st.top ? 'oben' : 'unten'}${st.family === 'flashback' ? ', Font 2' : ''}` +
-    `${st.family === 'overlap' ? ', Spur 3' : ''}, Farbe ${st.color || 'weiß'}">` +
+    `${st.family === 'overlap' ? ', Spur 3' : ''}${st.fo ? ', FO, bei Überlappung mit Spur 1 auf Spur 2' : ', kein FO'}, Farbe ${st.color || 'weiß'}">` +
     `<span class="sw" style="background:${st.color || '#FFFFFF'}"></span><span class="nm">${h(st.name)}</span>` +
-    `<span class="bd">${[st.italic && 'K', st.top && '↑', st.family === 'flashback' && 'F2', st.family === 'overlap' && 'S3'].filter(Boolean).join(' ')}</span></button>`).join('');
-  // the subtitles it acts on: the selection, signs (FO + Font 2) left out
+    `<span class="bd">${[st.italic && 'K', st.top && '↑', st.family === 'flashback' && 'F2', st.family === 'overlap' && 'S3', st.fo && 'FO'].filter(Boolean).join(' ')}</span></button>`).join('');
+  // the subtitles it acts on: the selection (FO: how many of them are FO now)
   function styleTargets() {
     const c = table();
     if (!c) return null;
     const want = selected(c.props);
     const all = arr(c.props.project.getIn(['subtitles', 'paragraphs'])).filter(p => want.has(val(p, 'index'))).map(p => info(p, 24));
-    return { subs: all.filter(s => !(s.forced && s.font2)), signs: all.filter(s => s.forced && s.font2).length };
+    return { subs: all, fo: all.filter(s => s.forced).length };
   }
   function updateStyles() {
     if (!sty.classList.contains('on')) return;
     const t = styleTargets();
     sty.querySelector('.tg').textContent = !t ? 'Die Untertitelliste von OOONA wurde nicht gefunden.'
-      : `Für ${t.subs.length} ausgewählte${t.subs.length === 1 ? 'n' : ''} Untertitel` + (t.signs ? ` (${t.signs} Schild${t.signs === 1 ? '' : 'er'} übersprungen)` : '');
+      : `Für ${t.subs.length} ausgewählte${t.subs.length === 1 ? 'n' : ''} Untertitel` + (t.fo ? ` (davon ${t.fo} FO)` : '');
   }
   function openStyles() { styRes.textContent = ''; sty.classList.add('on'); updateStyles(); }
   setInterval(updateStyles, 500);
@@ -827,10 +858,14 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     ensureWorkMode();
     assKey = st.own ? ensureAssColumn(c) : assKeyOf(c.props.project);
     const want = new Set(t.subs.map(s => s.index)), now = new Date().toISOString();
+    // is a line of track 1 on screen with p? (of the selected ones: those already put there)
+    const talk = arr(c.props.project.getIn(['subtitles', 'paragraphs'])).filter(x => !want.has(val(x, 'index')) && (Number(val(x, 'track')) || 1) === 1);
+    const others = p => talk.some(x => Number(val(x, 'start')) < Number(val(p, 'end')) - 1e-6 && Number(val(p, 'start')) < Number(val(x, 'end')) - 1e-6);
     let n = 0;
     const next = c.props.project.getIn(['subtitles', 'paragraphs']).map(p => {
       if (!want.has(val(p, 'index'))) return p;
-      const q = styleEdit(p, st);
+      const q = styleEdit(p, st, others);
+      if ((Number(val(q, 'track')) || 1) === 1) talk.push(q);
       if (q === p) return p;
       n++;
       return q.set('lastUpdateTime', now);
@@ -840,8 +875,8 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
       if (a && a !== document.body && !ui.contains(a)) a.blur();   // OOONA's editor would write its old text back
       c.props.fire('ACTIONS/SET_PARAGRAPHS', {}, undefined, { paragraphs: next });
     }
-    return { msg: (n ? `„${st.name}“ auf ${n} Untertitel gesetzt (1× Undo).` : `Alle hatten schon „${st.name}“.`) +
-      (st.own && !assKey ? ' Die ASS-Spalte ließ sich nicht anlegen: nur Kursiv und Textfarbe gesetzt.' : ''), bad: !!(st.own && !assKey) };
+    return { msg: (n ? `„${st.name}“ auf ${n} Untertitel gesetzt${t.fo && !st.fo ? `, bei ${t.fo} FO entfernt` : ''} (1× Undo).` : `Alle hatten schon „${st.name}“.`) +
+      (st.own && !assKey ? ' Die ASS-Spalte ließ sich nicht anlegen: der eigene Style fehlt im Export.' : ''), bad: !!(st.own && !assKey) };
   }
 
 
@@ -916,8 +951,8 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     let kept = null;
     try { kept = JSON.parse(localStorage.getItem(CLIP)); } catch (e) { kept = null; }
     let doc = kept && kept.clean === C.normText(text) ? kept.full : C.assDoc(text, core.assTemplateText());
-    // the template's own styles (Narrator) defined, else Import ASS reads such a line as Default
-    for (const st of C.STYLES.filter(x => x.own)) {
+    // the template's own styles (Narrator, TypePlaceholder) defined, else Import ASS reads such a line as Default
+    for (const st of C.STYLES.filter(x => x.own).concat(C.PLACEHOLDER)) {
       if (new RegExp('^Style:\\s*' + st.name + '\\s*,', 'mi').test(doc)) continue;
       const at = [...doc.matchAll(/^Style:.*$/gm)].pop();
       if (at) doc = doc.slice(0, at.index + at[0].length) + '\nStyle: ' + st.name + ',' + st.own + doc.slice(at.index + at[0].length);
@@ -942,14 +977,47 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     }
     o.lines = lines;
   }
-  // a line of a style of the template the grid's Import ASS has no place for (Narrator): what Set Styles gives it, its
-  // own style and tags in the ASS column and its colour (an exact copy made here has them already)
+  // a line of a style of the template the grid's Import ASS has no place for (Narrator, TypePlaceholder): what Set
+  // Styles gives it, its own style (as the copied file defines it, if it does) and tags in the ASS column, its colour,
+  // FO for a sign (an exact copy made here has them already)
   function ownStyle(it) {
     const name = String((it.g && it.g.main && it.g.main.style) || '').trim().toLowerCase();
+    if (!(it.g && it.g.srcOk) && name === C.PLACEHOLDER.name.toLowerCase()) return forcedStyle(it);
     const st = !(it.g && it.g.srcOk) && name && C.STYLES.find(x => x.own && x.name.toLowerCase() === name);
     if (!st) return;
-    it.column = C.assSetStyle(it.column || '', st.name, st.own, STYLE_NAMES, st.tags);
+    const def = C.splitAssColumn(it.column || '').styles.get(st.name) || st.own;
+    it.column = C.assSetStyle(it.column || '', st.name, def, STYLE_NAMES, st.tags);
     it.o.color = st.color;
+  }
+  // a pasted TypePlaceholder line: "Forced" (FO, Font 1, top centre, white). A typeset one (tags, layers) keeps its
+  // style in the ASS column: its look is part of the typesetting.
+  function forcedStyle(it) {
+    const o = it.o, col = C.splitAssColumn(it.column || '');
+    if (!col.main && !col.extras.length) it.column = C.assSetStyle(it.column || '', null, null, STYLE_NAMES, []);
+    if (!it.forced) {
+      it.forced = o.forced = true;
+      o.tags = ['Forced'].concat(o.tags || []);
+    }
+    o.color = null;
+    o.vAlign = 'Top';
+    o.startLine = 1;
+    o.lines = (o.lines || []).map((l, k) => Object.assign({}, l, { font: 1, align: 'Center', index: k + 1 }));
+    it.toForced = true;
+  }
+  // their track: 2 when a line of track 1 (the project's or a pasted one) is on screen, else 1
+  function forcedTracks(project, plan, fps) {
+    if (!plan.items.some(it => it.toForced)) return;
+    const shift = mediaShift(project, plan, fps), fr = s => Math.round((Number(s) || 0) * fps);
+    const one = arr(project.getIn(['subtitles', 'paragraphs'])).filter(p => (Number(val(p, 'track')) || 1) === 1)
+      .map(p => ({ s: fr(val(p, 'start')), e: fr(val(p, 'end')) }));
+    const at = it => ({ s: it.sf + shift, e: it.ef + shift });
+    for (const it of plan.items) if (!it.toForced && (it.o.track ? Number(it.o.track) === 1 : !it.forced)) one.push(at(it));
+    for (const it of plan.items) {
+      if (!it.toForced) continue;
+      const a = at(it);
+      it.o.track = one.some(x => x.s < a.e && a.s < x.e) ? 2 : 1;
+      if (it.o.track === 1) one.push(a);
+    }
   }
   // Import ASS adds the media start to the times of a file that counts from the video (fromVideo): as it does
   function mediaShift(project, plan, fps) {
@@ -982,8 +1050,9 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
   }
   // the plan of the grid's Import ASS added to the project; the new subtitles selected. One Undo.
   function applyPlan(c, src, mode) {
-    const { core, plan } = src;
+    const { core, plan, fps } = src;
     ensureWorkMode();
+    forcedTracks(c.props.project, plan, fps);
     const before = new Set(arr(c.props.project.getIn(['subtitles', 'paragraphs'])).map(p => String(val(p, 'id'))));
     let res;
     try { res = core.impApply(plan, 'add', 'all'); } catch (e) { console.warn('[cr-makros] paste', e); res = { error: e.message || String(e) }; }
@@ -1382,7 +1451,7 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     { id: 'line:dup', label: 'Duplizieren', keys: [], run: duplicateLines },
     { id: 'line:merge', label: 'Zusammenführen (ausgewählte zu einem)', keys: [], run: mergeLines },
     { sec: 'Text' },
-    ...['typo', 'ellipsis', 'stutter', 'dashes', 'freeIn', 'freeOut'].map(macroAction),
+    ...['typo', 'ellipsis', 'stutter', 'dashes', 'upper', 'freeIn', 'freeOut'].map(macroAction),
     { sec: 'Zeilenumbruch (ausgewählte)' },
     ...['linebreak', 'shiftL', 'shiftR', 'unbreak'].map(macroAction),
     { sec: 'Timing und Auswahl' },
@@ -1749,14 +1818,17 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     { a: 'copy', label: 'Kopieren' }, { a: 'cut', label: 'Ausschneiden' }, { a: 'paste', label: 'Einfügen' },
     { a: 'pasteOver', label: 'Einfügen und überschreiben…' }, { a: 'pasteVideo', label: 'Einfügen am Videobild' }, '-',
     { a: 'line:dup', label: 'Duplizieren' }, { a: 'line:merge', label: 'Zusammenführen', min: 2 }, '-',
+    { a: 'macro:upper', label: 'Großbuchstaben (FO)', fo: true },
     { a: 'macro:freeIn', label: 'OOONA-Text → Free text…' }, { a: 'macro:freeOut', label: 'Free text → OOONA-Text…' }, '-',
     { a: 'shift:selBack', label: '1 Bild früher' }, { a: 'shift:selFwd', label: '1 Bild später' }, '-',
     { a: 'delete', label: 'Löschen' },
   ];
   const cmClose = () => { cm.style.display = 'none'; };
-  function cmOpen(x, y) {
+  // sel: the subtitles it acts on (fo: an entry shown only when one of them is FO)
+  function cmOpen(x, y, sel) {
     const c = table(), n = c ? selected(c.props).size : 0, grid = !!gridCore();
-    cmList.innerHTML = CTX.map(it => {
+    const fo = !!c && arr(c.props.project.getIn(['subtitles', 'paragraphs'])).some(p => sel.has(val(p, 'index')) && arr(val(p, 'tags')).map(String).includes('Forced'));
+    cmList.innerHTML = CTX.filter(it => !it.fo || fo).map(it => {
       if (it === '-') return '<hr>';
       let why = '';
       if (!c) why = 'Die Untertitelliste von OOONA wurde nicht gefunden.';
@@ -1779,8 +1851,9 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     e.preventDefault();
     e.stopPropagation();
     const i = Number(row.dataset.i), c = table();
-    if (c && !selected(c.props).has(i)) select(i);   // the row clicked, unless it is in the selection
-    setTimeout(() => cmOpen(e.clientX, e.clientY), 0);
+    let sel = c ? selected(c.props) : new Set();
+    if (c && !sel.has(i)) { select(i); sel = new Set([i]); }   // the row clicked, unless it is in the selection
+    setTimeout(() => cmOpen(e.clientX, e.clientY, sel), 0);
   }, true);
   cm.addEventListener('mousedown', e => e.preventDefault());   // the focus stays (and OOONA's list keeps its selection)
   cm.addEventListener('click', e => {
