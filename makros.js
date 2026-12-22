@@ -129,14 +129,14 @@
     },
     {
       id: 'ellipsis', name: 'Ellipse bei Lücke',
-      desc: 'Hängt " …" an, wenn der Satz nicht endet (kein . ? ! : … ~ ♪) und bis zum nächsten Untertitel derselben Spur eine Lücke über der eingestellten Mindestlücke folgt. Schilder (FO + Font 2) bleiben unberührt.',
+      desc: 'Hängt " …" an, wenn der Satz nicht endet (kein . ? ! : … ~ ♪) und bis zum nächsten Untertitel derselben Spur eine Lücke über der eingestellten Mindestlücke folgt. FO-Untertitel (Schilder, Credits …) bleiben unberührt.',
       // Aegisub: any gap (> 0 ms). With CR's 2-frame minimum gap between chained subtitles every unfinished sentence
       // got one, so only a gap of more than `minGap` frames counts (set in the dialog, kept)
       option: { key: 'minGap', label: 'Nur bei Lücken über', unit: 'Frames', dflt: 2, min: 0, max: 999 },
       run(subs, only, minGap) {
-        // Aegisub: the next line of the file; OOONA: the next subtitle of the same track in time, signs left out
-        // (the script's excluded styles TypePlaceholder, Credits… are the signs)
-        const cand = subs.filter(s => !(s.forced && s.font2));
+        // Aegisub: the next line of the file; OOONA: the next subtitle of the same track in time, FO left out whatever
+        // its font (the script's excluded styles TypePlaceholder, Credits… are FO here)
+        const cand = subs.filter(s => !s.forced);
         const byTrack = new Map();
         for (const s of cand) (byTrack.get(s.track) || byTrack.set(s.track, []).get(s.track)).push(s);
         const out = [];
@@ -502,7 +502,7 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
 <div class="chk"><div class="hd"><b>Lange einzeilige Zeilen</b><button class="x" title="Schließen">✕</button></div>
 <div class="set"><label>ab <input type="number" class="lim" min="1" max="200" step="1"> Zeichen</label>
 <label><input type="checkbox" class="spc"> Leerzeichen mitzählen</label>
-<label><input type="checkbox" class="sgn"> Schilder (FO + Font 2) auslassen</label></div>
+<label><input type="checkbox" class="sgn"> FO (Schilder, Credits …) auslassen</label></div>
 <div class="nav"><span class="cnt"></span><button class="prev" title="Voriger Fund">▲</button><button class="next" title="Nächster Fund">▼</button>
 <button class="all" title="Alle Funde in OOONA auswählen">Alle auswählen</button></div><div class="rows"></div></div>`;
   const menu = ui.querySelector('.menu'), dlg = ui.querySelector('.dlg');
@@ -628,7 +628,7 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     const out = [];
     for (const p of arr(c.props.project.getIn(['subtitles', 'paragraphs']))) {
       const s = info(p, 24);
-      if (LONG.signs && s.forced && s.font2) continue;
+      if (LONG.signs && s.forced) continue;
       const r = C.longSingle(s.html, LONG.limit, LONG.spaces);
       if (r) out.push({ index: s.index, count: r.count, text: r.text });
     }

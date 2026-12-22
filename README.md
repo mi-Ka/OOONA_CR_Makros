@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.9.5
+# OOONA CR-Makros (Aegisub) – 0.9.6
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
@@ -96,8 +96,8 @@ zum nächsten Untertitel eine Lücke ist, die **größer als die Mindestlücke**
   der Wert wird gespeichert). Aegisub nahm jede Lücke > 0, mit der 2-Frame-Mindestlücke von CR also fast jeden Satz.
   Gerechnet wird in Frames mit der Bildrate des Projekts, wie in OOONA und der Grid-Erweiterung.
 - „Nächster Untertitel“ = der zeitlich nächste **derselben Spur** (Aegisub: die nächste Zeile der Datei).
-- Statt der ausgeschlossenen Styles (TypePlaceholder, Credits, Type_Times New Roman) bleiben **Schilder**
-  (FO + Font 2) unberührt.
+- Statt der ausgeschlossenen Styles (TypePlaceholder, Credits, Type_Times New Roman) bleiben alle
+  **FO-Untertitel** (Schilder, Credits …) unberührt, egal in welchem Font; sie zählen auch nicht als „nächster“.
 - Der Vermerk im Effekt-Feld („auto: … hinzugefügt“) entfällt (OOONA hat kein Effekt-Feld); die Vorschau zeigt
   stattdessen alle Änderungen.
 - Das `…` übernimmt die Formatierung des letzten Wortes (kursiv bleibt kursiv).
@@ -236,10 +236,11 @@ mit Vorschau und einem Undo:
 ## Prüfen
 
 ### Lange einzeilige Zeilen – aus `Micha_lange_Zeile.lua` 1.2
-Menü **Makros → Prüfen → Lange einzeilige Zeilen**. Statt einer Markierung im Effekt-Feld öffnet sich eine
+Menü **Makros → Fenster → Lange einzeilige Zeilen**. Statt einer Markierung im Effekt-Feld öffnet sich eine
 **Prüfliste**; das Projekt wird nicht verändert.
 - Listet einzeilige Untertitel (eine Zeile, kein Umbruch) mit **36 Zeichen oder mehr, ohne Leerzeichen** – wie das
-  Original. Grenze und „Leerzeichen mitzählen“ sind einstellbar; „Schilder (FO + Font 2) auslassen“ ist an.
+  Original. Grenze und „Leerzeichen mitzählen“ sind einstellbar; „FO (Schilder, Credits …) auslassen“ ist an
+  und gilt für alle FO-Untertitel, egal in welchem Font.
 - Klick auf einen Fund wählt ihn in OOONA aus (Video, Timeline und Grid springen mit); **▲ / ▼** = voriger / nächster
   Fund ab dem aktuellen Untertitel; **Alle auswählen** wählt alle Funde in OOONA aus.
 - Die Liste aktualisiert sich live: ein umgebrochener Untertitel verschwindet sofort.
