@@ -1514,16 +1514,13 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     try { own = (JSON.parse(localStorage.getItem('crGrid.prefs')) || {}).keys; } catch (e) { own = null; }
     return C.GRID_KEYS.map(([id, label, keys]) => ({ label, combos: own && Array.isArray(own[id]) ? own[id] : keys }));
   }
-  // the search: words of a label, or a key as typed ("strg+m", "Alt+6", "ctrl+shift+v")
-  const ksNorm = t => String(t || '').toLowerCase().replace(/\s+/g, '').replace(/strg/g, 'ctrl').replace(/umschalt/g, 'shift')
-    .replace(/digit|numpad|key/g, '');
+  // the search: words of a label, or a key ("strg+m", "Alt+6", "ctrl+shift+v", "strg+alt")
   function ksMatch(q, label, combos) {
     if (!q) return true;
     const words = String(q).toLowerCase().split(/\s+/).filter(Boolean);
     const text = String(label).toLowerCase();
     if (words.every(w => text.includes(w))) return true;
-    const k = ksNorm(q);
-    return !!k && combos.some(c => ksNorm(c) === k || ksNorm(C.keyLabel(c)) === k);
+    return C.keyMatch(q, combos);
   }
   function gridKeys() {
     if (!window.__crGrid) return new Map();
@@ -1817,11 +1814,16 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
 #crx-ctx hr{border:0;border-top:1px solid #3a3f44;margin:4px 0}
 </style><div class="list"></div>`;
   const cmList = cm.querySelector('.list');
+  // OOONA's own key for capitals: Alt+Shift+U as shipped, which its list may call "Text to Lowercase"
+  const ooonaUpper = () => {
+    const list = ooonaList().filter(x => x.combos.length && /case/i.test(x.label));
+    return list.find(x => /upper\s*-?case/i.test(x.label)) || list.find(x => x.combos.includes('Alt+Shift+u'));
+  };
   const CTX = [
     { a: 'copy', label: 'Kopieren' }, { a: 'cut', label: 'Ausschneiden' }, { a: 'paste', label: 'Einfügen' },
     { a: 'pasteOver', label: 'Einfügen und überschreiben…' }, { a: 'pasteVideo', label: 'Einfügen am Videobild' }, '-',
     { a: 'line:dup', label: 'Duplizieren' }, { a: 'line:merge', label: 'Zusammenführen', min: 2 }, '-',
-    { a: 'macro:upper', label: 'Großbuchstaben (FO)', fo: true },
+    { a: 'macro:upper', label: 'Großbuchstaben (FO)', fo: true, oo: ooonaUpper },
     { a: 'macro:freeIn', label: 'OOONA-Text → Free text…' }, { a: 'macro:freeOut', label: 'Free text → OOONA-Text…' }, '-',
     { a: 'shift:selBack', label: '1 Bild früher' }, { a: 'shift:selFwd', label: '1 Bild später' }, '-',
     { a: 'delete', label: 'Löschen' },
@@ -1838,8 +1840,10 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
       else if (it.min && n < it.min) why = `Mindestens ${it.min} Untertitel auswählen.`;
       else if (!grid && /^(copy|cut|paste|pasteOver|pasteVideo|line:dup)$/.test(it.a)) why = NO_GRID;
       const k = it.a !== 'delete' && actionById.has(it.a) ? actionKeys(it.a)[0] : null;
+      // no key of its own: OOONA's key for the same thing, named as OOONA's
+      const oo = !k && it.oo && it.oo();
       return `<div class="it${why ? ' dis' : ''}" data-a="${h(it.a)}"${why ? ` title="${h(why)}"` : ''}><span>${h(it.label)}</span>` +
-        `<kbd>${k ? h(C.keyLabel(k)) : ''}</kbd></div>`;
+        `<kbd${oo ? ` title="${h(`Wie ${C.keyLabel(oo.combos[0])} in OOONA („${oo.label}“), aber nur auf FO-Zeilen`)}"` : ''}>${k ? h(C.keyLabel(k)) : oo ? 'OOONA: ' + h(C.keyLabel(oo.combos[0])) : ''}</kbd></div>`;
     }).join('');
     if (!cm.isConnected) document.body.appendChild(cm);
     cm.style.display = 'block';

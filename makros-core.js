@@ -406,12 +406,35 @@
     add: 'NumpadAdd', numpadadd: 'NumpadAdd', subtract: 'NumpadSubtract', numpadsubtract: 'NumpadSubtract',
     multiply: 'NumpadMultiply', numpadmultiply: 'NumpadMultiply', divide: 'NumpadDivide', numpaddivide: 'NumpadDivide',
     decimal: 'NumpadDecimal', numpaddecimal: 'NumpadDecimal' };
+  // a modifier as written in English or German (Ctrl / Strg, Shift / Umschalt…), or null
+  const MOD_WORDS = { ctrl: 'ctrl', control: 'ctrl', strg: 'ctrl', steuerung: 'ctrl', alt: 'alt', option: 'alt',
+    shift: 'shift', umschalt: 'shift', 'umsch': 'shift' };
+  const modOf = t => MOD_WORDS[String(t).trim().toLowerCase()] || null;
+  // the search for a key: in English or German, the modifiers in any order, + or spaces between them. Without a key
+  // yet ("strg+alt+"): every key with these modifiers.
+  function keyMatch(query, combos) {
+    let q = String(query || '').trim().toLowerCase();
+    if (!q) return false;
+    const plus = q === '+' || /\+\s*\+$/.test(q);
+    if (plus) q = q.replace(/\+$/, '');
+    const toks = q.split(/[+\s]+/).filter(Boolean), mods = new Set(), rest = [];
+    for (const t of toks) { const m = modOf(t); if (m) mods.add(m); else rest.push(t); }
+    const key = plus ? 'plus' : rest.join('');
+    return combos.some(c => {
+      const parts = String(c).split('+'), k = parts.pop();
+      const have = new Set(parts.map(modOf));
+      if ([...mods].some(m => !have.has(m))) return false;
+      if (!key) return mods.size > 0;
+      const label = keyLabel(k).toLowerCase().replace(/\s+/g, '');
+      return have.size === mods.size && [k.toLowerCase(), k.toLowerCase().replace(/^(digit|numpad)/, ''), label].includes(key);
+    });
+  }
   function ooonaCombo(hotkey) {
     const parts = String(hotkey).split('+');
     let tok = parts.pop();
     if (tok === '' && parts[parts.length - 1] === '') { parts.pop(); tok = 'Plus'; }
-    const mods = new Set(parts.map(x => x.toLowerCase()));
-    const t = tok.toLowerCase();
+    const mods = new Set(parts.map(x => modOf(x) || x.trim().toLowerCase()));
+    const t = tok.trim().toLowerCase();
     const k = OOONA_KEY_NAMES[t] || (/^numpad\d$/.test(t) ? 'Numpad' + t.slice(6) : /^f\d{1,2}$/.test(t) ? t.toUpperCase() :
       /^\d$/.test(t) ? 'Digit' + t : tok === 'Plus' ? 'Plus' : t.length === 1 ? t : null);
     if (!k) return null;
@@ -973,7 +996,7 @@
     return lines.some(l => l != null) ? lines : null;
   }
 
-  const api = { upperLines, freeTextOf, freeRowsHtml, ooonaTextOf, trimEdgeHtml, freeSync, dashLines, unbreakLines, typoFree, assHighlight, autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
+  const api = { keyMatch, upperLines, freeTextOf, freeRowsHtml, ooonaTextOf, trimEdgeHtml, freeSync, dashLines, unbreakLines, typoFree, assHighlight, autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
     shiftItems, rowsFor, typoAss, typoString, typoLines, endsIncomplete, ellipsisLines, longSingle, plainOf, encode, decode,
     STYLES, PLACEHOLDER, topDef, assColor, lineItalic, setLineItalic, isTop, SCREEN_LINES, splitAssColumn, joinAssColumn, assSetStyle };
   root.CRMakrosCore = api;

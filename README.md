@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.9.8
+# OOONA CR-Makros (Aegisub) – 0.9.9
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
@@ -61,6 +61,8 @@ abbrechen), **✕** entfernt eine Taste, **Standard** setzt alles zurück. Gespe
 - **Suchen** (Feld oben): filtert die Liste nach Funktion oder Taste („dupl“, „Strg+M“, „Alt+6“) und zeigt darunter
   die passenden Hotkeys von OOONA und der Grid-Erweiterung, nur zum Nachschlagen (geändert werden sie dort). So findet
   man z. B. OOONAs Taste für „Merge“ oder sieht, ob eine Taste schon belegt ist. Esc leert die Suche.
+  Tasten gehen deutsch oder englisch (Strg / Ctrl, Umschalt / Shift), in beliebiger Reihenfolge; „Strg+Alt“ allein
+  zeigt alle Tasten damit. OOONAs Funktionen heißen dort englisch („uppercase“, „merge“).
 - Wirksam, solange eine Aufgabe offen ist; nie in Eingabefeldern; im Untertiteltext nur Tasten mit Strg oder Alt
   und F-Tasten (damit Tippen nie ausgelöst wird). Vorsicht mit **Strg+Alt+Buchstabe**: das ist auf deutschen
   Tastaturen AltGr (z. B. AltGr+Q = @).
@@ -216,6 +218,8 @@ mit seiner Rückfrage). Rechts stehen die im Tastenkürzel-Fenster vergebenen Ta
   Großbuchstaben. Der Free text bleibt unverändert und gilt weiter als aktuell. Andere ausgewählte Zeilen bleiben, wie
   sie sind; ß wird zu SS.
   Auch als eigene Taste belegbar.
+  Wie Alt+Umschalt+U in OOONA, aber nur auf FO-Zeilen. Daneben steht die eigene Taste; ist keine vergeben, OOONAs
+  Taste (mit „OOONA:“ davor).
 - Ist die angeklickte Zeile nicht ausgewählt, wird sie es; in einer Mehrfachauswahl bleibt die Auswahl.
 - Was gerade nicht geht, ist grau (der Tooltip sagt warum), z. B. Zusammenführen bei nur einer Zeile.
 - Einfügen aus dem Menü liest die Zwischenablage selbst: Chrome fragt beim ersten Mal, ob OOONA sie lesen darf.
