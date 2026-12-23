@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.9.9
+# OOONA CR-Makros (Aegisub) – 0.9.10
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
@@ -224,6 +224,12 @@ mit seiner Rückfrage). Rechts stehen die im Tastenkürzel-Fenster vergebenen Ta
 - Was gerade nicht geht, ist grau (der Tooltip sagt warum), z. B. Zusammenführen bei nur einer Zeile.
 - Einfügen aus dem Menü liest die Zwischenablage selbst: Chrome fragt beim ersten Mal, ob OOONA sie lesen darf.
 - **Umschalt+Rechtsklick** zeigt das normale Browser-Menü. Im Textfeld bleibt der normale Rechtsklick.
+
+## Markieren im gefilterten Grid
+Mit einem Filter oder einer Suche im Grid markieren Umschalt+Klick, Ziehen und Umschalt+Pfeiltasten nur noch die
+**angezeigten** Zeilen. OOONA kennt den Filter nicht und markiert die ausgeblendeten dazwischen mit; die Erweiterung
+nimmt sie gleich danach wieder heraus. So treffen auch Löschen und die Knöpfe des Grids nur, was zu sehen ist. Wer
+erst markiert und danach filtert, behält die ganze Markierung.
 
 ## Erweiterter Free text
 **Makros → Einstellungen → Erweiterter Free text** (Haken, an als Standard). Klickt man in das Tag-Feld der

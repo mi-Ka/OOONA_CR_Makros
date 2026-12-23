@@ -1880,6 +1880,62 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
   window.addEventListener('blur', cmClose);
   window.addEventListener('resize', cmClose);
 
+  // ---------- a range marked in the filtered grid: only the rows shown ----------
+  // Shift+click, a drag and Shift+arrows give OOONA a range (first, last), and OOONA, which knows nothing of the grid's
+  // filter, selects the hidden rows in between too: they are taken out again right after, so every function (ours, the
+  // grid's buttons, OOONA's Delete) gets what is seen. OOONA's Ctrl + add toggles one subtitle.
+  function ooonaSel(c) {   // from its store: up to date at once, unlike the list's props
+    let par = null, cur = null;
+    try {
+      const app = store().getState().get('AppProject');
+      par = val(app, 'Paragraphs');
+      cur = val(val(val(app, 'Project'), 'present'), 'currentParagraphIndex');
+    } catch (e) { par = null; }
+    if (!par) return { list: c.props.multipleSubSelection ? arr(c.props.selectedParagraphsIndexes) : [], cur: c.props.currentParagraphIndex };
+    return { list: val(par, 'multipleSubSelection') ? arr(val(par, 'selectedParagraphsIndexes')) : [], cur: cur != null ? cur : c.props.currentParagraphIndex };
+  }
+  function dropHiddenRows() {
+    const c = table();
+    if (!c || typeof c.props.addParagraphToSelection !== 'function') return;
+    const hidden = new Set([...document.querySelectorAll('#cr-grid tr[data-i]')].filter(r => r.hidden).map(r => Number(r.dataset.i)));
+    if (!hidden.size) return;
+    const { list, cur } = ooonaSel(c);
+    const out = list.filter(i => hidden.has(i)), keep = list.filter(i => !hidden.has(i));
+    if (!out.length || !keep.length) return;
+    const last = keep.includes(cur) ? cur : keep[keep.length - 1];
+    const toggle = i => table().props.addParagraphToSelection(i, true, false, last);
+    if (out.length > keep.length && typeof c.props.fire === 'function') {
+      // many hidden ones: quicker to start the list again with those shown, the current one last
+      c.props.fire('UPDATE_MULTIPLE_SUB_SELECTION', false);
+      for (const i of keep) if (i !== last) toggle(i);
+      toggle(last);
+      const have = new Set(ooonaSel(table()).list);   // (whatever OOONA kept of the old list)
+      for (const i of have) if (hidden.has(i)) toggle(i);
+      for (const i of keep) if (!have.has(i)) toggle(i);
+    } else for (const i of out) toggle(i);
+    // the current subtitle is the last one toggled: back to the one it was
+    if (ooonaSel(table()).cur !== last) { toggle(last); toggle(last); }
+  }
+  let marking = null;   // the mouse down on a row of the grid: { i, range }
+  const gridRow = t => t && t.closest && t.closest('#cr-grid tr[data-i]');
+  window.addEventListener('mousedown', e => {
+    const row = e.button === 0 && gridRow(e.target);
+    marking = row ? { i: row.dataset.i, range: e.shiftKey, add: (e.ctrlKey || e.metaKey) && !e.shiftKey } : null;
+  }, true);
+  window.addEventListener('mouseover', e => {
+    if (!marking || marking.range || marking.add || !(e.buttons & 1)) return;
+    const row = gridRow(e.target);
+    if (row && row.dataset.i !== marking.i) marking.range = true;
+  }, true);
+  window.addEventListener('mouseup', () => {
+    if (marking && marking.range) setTimeout(dropHiddenRows, 0);
+    marking = null;
+  }, true);
+  window.addEventListener('keydown', e => {
+    if (e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && /^(Arrow(Up|Down)|Page(Up|Down)|Home|End)$/.test(e.key) &&
+      e.target.closest && e.target.closest('#cr-grid') && !isField(e.target)) setTimeout(dropHiddenRows, 0);
+  }, true);
+
   // ---------- OOONA's light theme (its lamp button, or the grid's Light theme box): our panels follow it ----------
   // The light CSS is made from the dark one: each rule repeated under html.crx-light with its colours swapped, so a
   // colour added later follows. On an accent (teal, the brown Makros button) the text stays white.
