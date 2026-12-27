@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.9.11
+# OOONA CR-Makros (Aegisub) – 0.9.12
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
@@ -47,7 +47,8 @@ Braucht die Grid-Erweiterung: Die Zeilen werden mit ihrem **Export ASS** in ASS-
 - Zeilen im Style **Narrator** (z. B. aus einem Aegisub-Script) bekommen beim Einfügen dasselbe wie mit Set Styles:
   den eigenen Style und die Tags `\3c&H000050&\4c&H000050&` in der ASS-Spalte und die Farbe.
 - Zeilen im Style **TypePlaceholder** werden zu **Forced** (s. Set Styles): FO, oben, mit dem Aussehen von „Top“.
-  Eigene Tags bleiben. Kopiert und exportiert kommen sie wieder als TypePlaceholder heraus.
+  Eigene Tags bleiben, auch `\an` zusammen mit `\pos` (das Schild verrutscht nicht).
+  Kopiert und exportiert kommen sie wieder als TypePlaceholder heraus.
 - `\h` am Anfang oder Ende einer Zeile (Einrückung im ASS-Layout) kommt nicht in OOONAs Text, Zeilen nur aus `\h`
   entfallen; im Free text bleibt alles. Ein `\h` mitten im Text bleibt ein geschütztes Leerzeichen.
 - Alles ist ein Schritt für OOONAs Undo.

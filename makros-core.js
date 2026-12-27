@@ -374,6 +374,27 @@
     const after = joinAssColumn(c);
     return after === joinAssColumn(splitAssColumn(before)) ? before : after;
   }
+  // The \an Export ASS gives a subtitle for its place in OOONA (the grid's screenZone; a block justified left / right in
+  // the centre column: that column's)
+  function zoneAn(vAlign, startLine, n, align, just) {
+    let row = 0;
+    if (vAlign === 'Top') row = 6;
+    else if (vAlign === 'Middle') row = 3;
+    else if (vAlign !== 'Bottom') {
+      const centre = (startLine || SCREEN_LINES) + (n - 1) / 2;
+      row = centre < SCREEN_LINES / 3 + 0.5 ? 6 : centre <= SCREEN_LINES * 2 / 3 + 0.5 ? 3 : 0;
+    }
+    const col = align === 'Left' ? 1 : align === 'Right' ? 3 : n >= 2 && just === 'Left' ? 1 : n >= 2 && just === 'Right' ? 3 : 2;
+    return row + col;
+  }
+  // \pos and \move count from the \an point: a line placed by them whose \an is not written in the column (Import ASS
+  // leaves it out when OOONA's place gives the same) gets it written, before that place changes. Others: as they are.
+  function assPinAn(raw, an) {
+    const c = splitAssColumn(raw), main = String(c.main || '');
+    if (!/\\(?:pos|move)\(/.test(main) || /\\an?\d/.test(main)) return String(raw || '');
+    c.main = main[0] === '{' ? '{\\an' + an + main.slice(1) : '{\\an' + an + '}' + main;
+    return joinAssColumn(c);
+  }
 
 
   // ---------- keys: the same combo names as the grid extension ("Ctrl+Shift+v", "Ctrl+Digit3", "F2"…) ----------
@@ -1006,6 +1027,6 @@
 
   const api = { clipLines, keyMatch, upperLines, freeTextOf, freeRowsHtml, ooonaTextOf, trimEdgeHtml, freeSync, dashLines, unbreakLines, typoFree, assHighlight, autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
     shiftItems, rowsFor, typoAss, typoString, typoLines, endsIncomplete, ellipsisLines, longSingle, plainOf, encode, decode,
-    STYLES, PLACEHOLDER, topDef, assColor, lineItalic, setLineItalic, isTop, SCREEN_LINES, splitAssColumn, joinAssColumn, assSetStyle };
+    STYLES, PLACEHOLDER, topDef, assColor, lineItalic, setLineItalic, isTop, SCREEN_LINES, splitAssColumn, joinAssColumn, assSetStyle, zoneAn, assPinAn };
   root.CRMakrosCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

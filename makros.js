@@ -791,7 +791,10 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     // style of the template takes it away again. Without the ASS column (the grid never used in the project): skipped.
     if (assKey) {
       const fields = val(q, 'fields'), raw = String(val(fields, assKey) || '');
-      const next = C.assSetStyle(raw, own ? own.name : null, own && own.def, STYLE_NAMES, st.tags);
+      // a line placed by \pos stays where it is when its place in OOONA, which gives its \an, changes
+      const anOf = x => C.zoneAn(String(val(x, 'vAlign') || 'Bottom'), Number(val(x, 'startLine')) || 0, n,
+        String(val(arr(val(x, 'lines'))[0], 'align') || 'Center'), String(val(x, 'justification') || ''));
+      const next = C.assSetStyle(anOf(p) === anOf(q) ? raw : C.assPinAn(raw, anOf(p)), own ? own.name : null, own && own.def, STYLE_NAMES, st.tags);
       if (next !== raw) q = fields ? q.set('fields', fields.set(assKey, next)) : q.set('fields', q.toMap().clear().set(assKey, next));
     }
     return q;
@@ -997,7 +1000,9 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
   // the look of Top. Its tags stay.
   function forcedStyle(it) {
     const o = it.o;
-    it.column = C.assSetStyle(it.column || '', C.PLACEHOLDER.name, forcedDef(), STYLE_NAMES, []);
+    // its own \an with a \pos: Import ASS left it to OOONA's place, which becomes top centre here
+    const an = (String(it.g.main.text || '').match(/\\an(\d)/) || [])[1];
+    it.column = C.assSetStyle(an && an !== '8' ? C.assPinAn(it.column || '', an) : it.column || '', C.PLACEHOLDER.name, forcedDef(), STYLE_NAMES, []);
     if (!it.forced) {
       it.forced = o.forced = true;
       o.tags = ['Forced'].concat(o.tags || []);
