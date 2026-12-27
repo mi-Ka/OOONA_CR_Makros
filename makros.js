@@ -917,7 +917,7 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     ta.remove();
     return ok;
   }
-  // the selected subtitles as ASS: { clean (the clipboard: what Aegisub takes), full (with the src lines), n }
+  // the selected subtitles as ASS: { clean (the clipboard: what Aegisub takes, notes and remarks included), full (with the src lines), n }
   function copyText(c) {
     const core = gridCore();
     if (!core) return { error: NO_GRID };
@@ -927,7 +927,8 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     const part = project.setIn(['subtitles', 'paragraphs'], project.getIn(['subtitles', 'paragraphs']).clear().push(...paras));
     const tpl = core.assTemplateText();
     const full = core.buildAss(part, tpl, null, { src: core.srcCached(part), fromVideo: true }).text;
-    const clean = C.eventLines(core.buildAss(part, tpl, null, { fromVideo: true, clean: true }).text).join('\r\n');
+    // with the {notes} of the annotations and the "Remarks: …" comment lines, without the grid's own marks
+    const clean = C.clipLines(core.buildAss(part, tpl, null, { fromVideo: true }).text).join('\r\n');
     return { clean, full, n: paras.length };
   }
   async function copyLines(cut) {

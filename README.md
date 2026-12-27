@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.9.10
+# OOONA CR-Makros (Aegisub) – 0.9.11
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
@@ -37,6 +37,9 @@ Braucht die Grid-Erweiterung: Die Zeilen werden mit ihrem **Export ASS** in ASS-
 - Aus **Aegisub** kopierte Zeilen lassen sich genauso einfügen; ihre Styles werden wie beim Import ASS übersetzt
   (Internal → kursiv, Top → oben, Overlap → Spur 3, Flashback → Font 2, Typeset-Tags → ASS-Spalte). Umgekehrt
   lassen sich die kopierten Zeilen direkt in Aegisub einfügen.
+- **Annotations und Remarks** kommen beim Kopieren mit, wie beim Export ASS: Annotations als `{Notiz}` am Zeilenende,
+  Remarks als Kommentarzeile `Remarks: …` mit denselben Zeiten. Beim Einfügen landen sie wieder in ihren Feldern;
+  dafür in Aegisub die Kommentarzeile mitkopieren und das Wort `Remarks:` stehen lassen.
 - Innerhalb von OOONA kommt eine Kopie exakt zurück (alles, was OOONA hat). Dafür merkt sich die Erweiterung die
   letzte Kopie zusätzlich, solange die Zwischenablage dieselben Zeilen enthält.
 - Beim Schreiben im Untertiteltext: Strg+C / Strg+X kopieren Zeilen nur, wenn **kein Text markiert** ist (sonst wie

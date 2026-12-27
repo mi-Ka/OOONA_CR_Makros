@@ -482,6 +482,14 @@
   }
   // the Dialogue / Comment lines of an ASS text
   const eventLines = t => normText(t).split('\n').filter(l => EVENT.test(l));
+  // the lines of an export for the clipboard: no "ooona;src" lines, no "ooona;…" in the Effect field
+  const clipLines = t => eventLines(t).map(l => {
+    const f = l.split(',');
+    if (!/^ooona(;|$)/.test(f[8] || '')) return l;
+    if (/^ooona;src/.test(f[8])) return null;
+    f[8] = '';
+    return f.join(',');
+  }).filter(l => l !== null);
   const EVENTS_FORMAT = 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text';
   // an ASS file the grid's Import ASS reads: the template's head (styles) and the lines; its times count from the
   // video's first frame (Aegisub's), told by the "OOONA Media Start" line as in a file of Export ASS
@@ -996,7 +1004,7 @@
     return lines.some(l => l != null) ? lines : null;
   }
 
-  const api = { keyMatch, upperLines, freeTextOf, freeRowsHtml, ooonaTextOf, trimEdgeHtml, freeSync, dashLines, unbreakLines, typoFree, assHighlight, autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
+  const api = { clipLines, keyMatch, upperLines, freeTextOf, freeRowsHtml, ooonaTextOf, trimEdgeHtml, freeSync, dashLines, unbreakLines, typoFree, assHighlight, autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
     shiftItems, rowsFor, typoAss, typoString, typoLines, endsIncomplete, ellipsisLines, longSingle, plainOf, encode, decode,
     STYLES, PLACEHOLDER, topDef, assColor, lineItalic, setLineItalic, isTop, SCREEN_LINES, splitAssColumn, joinAssColumn, assSetStyle };
   root.CRMakrosCore = api;
