@@ -1025,7 +1025,287 @@
     return lines.some(l => l != null) ? lines : null;
   }
 
-  const api = { clipLines, keyMatch, upperLines, freeTextOf, freeRowsHtml, ooonaTextOf, trimEdgeHtml, freeSync, dashLines, unbreakLines, typoFree, assHighlight, autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
+  // ---------- gradient by character (lyger.GradientByChar 1.3.1): the tags of each {block} reached step by step, letter
+  // by letter, from the block before. Added blocks are marked {*…}, which "remove" takes out again.
+  const GRAD = { c: 'color', '2c': 'color', '3c': 'color', '4c': 'color', alpha: 'alpha', '1a': 'alpha', '2a': 'alpha', '3a': 'alpha', '4a': 'alpha',
+    frx: 'angle', fry: 'angle', frz: 'angle', fscx: 'number', fscy: 'number', fax: 'number', fay: 'number', fs: 'number', fsp: 'number',
+    bord: 'number', shad: 'number', xbord: 'number', ybord: 'number', xshad: 'number', yshad: 'number', blur: 'number', be: 'number' };
+  const GRAD_TAG = /\\(?:(alpha|[1-4]a|[1-4]?c)(&H[0-9a-fA-F]+&?)?|(fscx|fscy|fax|fay|frx|fry|frz|fr|fsp|fs|xbord|ybord|xshad|yshad|bord|shad|blur|be)(-?[\d.]+)?(?![a-zA-Z(])|(r)([^\\}]*))/g;
+  const hexOf = (v, n) => String(v || '').replace(/[&Hh]/g, '').padStart(n, '0').slice(-n);
+  const num2 = (v, d = 2) => String(Number(Number(v).toFixed(d)) || 0);
+  // base: the style's values by tag name (c, 3c, 4c, fs, bord …); styleOf(name): those of a \r style
+  function gradState(block, state, base, styleOf) {
+    const seen = {};
+    for (const m of ftNoTransforms(block).matchAll(GRAD_TAG)) {
+      if (m[5]) {   // \r: back to the style
+        const st = m[6].trim() ? styleOf && styleOf(m[6].trim()) : null;
+        for (const k of Object.keys(state)) delete state[k];
+        for (const k of Object.keys(seen)) delete seen[k];
+        if (st) Object.assign(state, st);
+        continue;
+      }
+      let k = m[1] || m[3], v = m[1] ? m[2] : m[4];
+      if (k === '1c') k = 'c';
+      if (k === 'fr') k = 'frz';
+      if (v === undefined) v = base[k];
+      if (v === undefined) continue;
+      if (k === 'alpha') for (const a of ['1a', '2a', '3a', '4a']) { delete state[a]; delete seen[a]; }
+      state[k] = seen[k] = v;
+    }
+    return seen;
+  }
+  function gradStep(kind, f, a, b) {
+    if (kind === 'color' || kind === 'alpha') {
+      const n = kind === 'color' ? 6 : 2, x = hexOf(a, n), y = hexOf(b, n);
+      let out = '';
+      for (let i = 0; i < n; i += 2) {
+        out += Math.round(parseInt(x.slice(i, i + 2), 16) * (1 - f) + parseInt(y.slice(i, i + 2), 16) * f).toString(16).padStart(2, '0');
+      }
+      return `&H${out.toUpperCase()}&`;
+    }
+    let s = Number(a), e = Number(b);
+    if (kind === 'angle') {   // the short way round
+      s = ((s % 360) + 360) % 360; e = ((e % 360) + 360) % 360;
+      if (Math.abs(e - s) > 180) s += e > s ? 360 : -360;
+    }
+    const v = s + (e - s) * f;
+    return num2(kind === 'angle' && v < 0 ? v + 360 : v);
+  }
+  const ungradient = text => String(text || '').replace(/\{\*\\[^{}]*\}/g, '');
+  const graphemes = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+  const splitChars = s => (graphemes ? [...graphemes.segment(s)].map(x => x.segment) : [...s]);
+  function gradientChars(text, base, styleOf) {
+    let s = ungradient(text);
+    if (!s.startsWith('{')) s = '{}' + s;
+    // (notes {like this} are no step of it: they stay with the text before them)
+    const parts = [];
+    for (const m of s.matchAll(/(\{[^{}]*\})([^{}]*)/g)) {
+      if (parts.length && !/\\/.test(m[1])) parts[parts.length - 1].text += m[1] + m[2]; else parts.push({ tag: m[1], text: m[2] });
+    }
+    if (parts.length < 2) return { error: 'nur ein Tag-Block' };
+    if (/\\p[1-9]/.test(s)) return { error: 'eine Zeichnung (\\p)' };
+    const now = {};
+    gradState(parts[0].tag, now, base, styleOf);
+    let steps = 0;
+    for (let i = 1; i < parts.length; i++) {
+      const from = Object.assign({}, now), to = gradState(parts[i].tag, now, base, styleOf);
+      const shown = {};
+      const chars = [];
+      for (const bit of parts[i - 1].text.split(/(\{[^{}]*\}|\\[Nnh])/)) {
+        if (/^(\{|\\[Nnh]$)/.test(bit)) chars.push({ s: bit, skip: true, note: bit[0] === '{' }); else if (bit) chars.push(...splitChars(bit).map(c => ({ s: c, skip: /^\s+$/.test(c) })));
+      }
+      const total = chars.filter(c => !c.note).length;
+      let k = 0, out = '';
+      for (const c of chars) {
+        if (c.note) { out += c.s; continue; }
+        const f = k++ / total;
+        if (!f || c.skip) { out += c.s; continue; }
+        let tags = '';
+        for (const t of Object.keys(to)) {
+          const a = from[t] !== undefined ? from[t] : /^[1-4]a$/.test(t) && from.alpha !== undefined ? from.alpha : base[t];
+          const kind = GRAD[t];
+          if (a === undefined || gradStep(kind, 0, a, a) === gradStep(kind, 0, to[t], to[t])) continue;
+          const v = gradStep(kind, f, a, to[t]);
+          if (v !== (shown[t] === undefined ? gradStep(kind, 0, a, a) : shown[t])) { tags += '\\' + t + v; shown[t] = v; }
+        }
+        if (tags) { steps++; out += `{*${tags}}` + c.s; } else out += c.s;
+      }
+      parts[i - 1].text = out;
+    }
+    const res = parts.map(p => p.tag + p.text).join('').replace(/^\{\}/, '');
+    return steps ? { text: res, steps } : { error: 'kein Unterschied zwischen den Tag-Blöcken' };
+  }
+
+  // ---------- perspective: a quad on the picture <-> \frx \fry \frz \fscx \fscy \fax \org \pos ----------
+  // As the renderer (libass, VSFilter) draws a line: its block, sheared (\fax, every row from its own top), turned around
+  // \org by \frz, \frx, \fry, then seen from a camera `dist` in front of \org. dist is 312.5 pixels of the video's own
+  // size (no LayoutRes in the template), so in script units it depends on the video's height.
+  const perspDist = (resY, videoH) => 312.5 * (videoH > 0 ? resY / videoH : 1);
+  const RAD = Math.PI / 180;
+  // a point of the block (from \org, before turning) on the picture
+  function perspPoint(t, x, y) {
+    const sx = Math.sin(t.frx * RAD), cx = Math.cos(t.frx * RAD), sy = Math.sin(t.fry * RAD), cy = Math.cos(t.fry * RAD);
+    const sz = Math.sin(t.frz * RAD), cz = Math.cos(t.frz * RAD);
+    const x2 = x * cz + y * sz, y2 = -x * sz + y * cz;
+    const z = t.dist + x2 * sy - y2 * sx * cy;
+    return { x: t.org.x + (x2 * cy + y2 * sx * sy) * t.dist / z, y: t.org.y + y2 * cx * t.dist / z, z };
+  }
+  // the corners (top left, top right, bottom right, bottom left) of a line's block; t: { w, h (at 100 %), rows, an, pos, org, … }
+  function perspQuad(t, box) {
+    const W = t.w * t.fscx / 100, H = t.h * t.fscy / 100, k = (t.fax || 0) * (t.fscx / t.fscy), rowH = H / (t.rows || 1);
+    const ky = (t.fay || 0) * (t.fscy / t.fscx);
+    const col = (t.an - 1) % 3, row = Math.floor((t.an - 1) / 3);
+    const left = t.pos.x - t.org.x - W * col / 2, top = t.pos.y - t.org.y - H * (2 - row) / 2;
+    // (one shear for the whole block: the rows' own ones have the same mean)
+    const at = (u, v) => perspPoint(t, left + u * W + k * (t.rows > 1 ? rowH / 2 : v * H), top + v * H + ky * u * W);
+    const b = box || [0, 0, 1, 1];
+    return [at(b[0], b[1]), at(b[2], b[1]), at(b[2], b[3]), at(b[0], b[3])];
+  }
+  // unit square -> quad: [a, b, c, d, e, f, g, h] with x = (a u + b v + c) / (g u + h v + 1); null: no such plane
+  function quadMap(q) {
+    const [p0, p1, p2, p3] = q;
+    const dx1 = p1.x - p2.x, dx2 = p3.x - p2.x, dx3 = p0.x - p1.x + p2.x - p3.x;
+    const dy1 = p1.y - p2.y, dy2 = p3.y - p2.y, dy3 = p0.y - p1.y + p2.y - p3.y;
+    const det = dx1 * dy2 - dx2 * dy1;
+    if (Math.abs(det) < 1e-9) return null;
+    const g = (dx3 * dy2 - dx2 * dy3) / det, k = (dx1 * dy3 - dx3 * dy1) / det;
+    return [p1.x - p0.x + g * p1.x, p3.x - p0.x + k * p3.x, p0.x, p1.y - p0.y + g * p1.y, p3.y - p0.y + k * p3.y, p0.y, g, k];
+  }
+  const quadAt = (m, u, v) => { const w = m[6] * u + m[7] * v + 1; return { x: (m[0] * u + m[1] * v + m[2]) / w, y: (m[3] * u + m[4] * v + m[5]) / w, w }; };
+  // a point of the picture -> its place in the quad's own (u, v)
+  function quadInv(m, p) {
+    const a = m[0] - m[6] * p.x, b = m[1] - m[7] * p.x, c = p.x - m[2], d = m[3] - m[6] * p.y, e = m[4] - m[7] * p.y, f = p.y - m[5];
+    const det = a * e - b * d;
+    return Math.abs(det) < 1e-12 ? null : { u: (c * e - b * f) / det, v: (a * f - c * d) / det };
+  }
+  // corners in order (clockwise on the picture), no corner inside or on the others' triangle
+  function quadOk(q) {
+    for (let i = 0; i < 4; i++) {
+      const a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4];
+      if (!((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) > 1)) return false;
+    }
+    return true;
+  }
+  // The \org: 'center' (the middle of the quad), 'keep' (the line's own), or 'nofax' (one for which the block is a
+  // rectangle: no \fax; the nearest to the middle, null when there is none)
+  function perspOrg(q, mode, keep, dist) {
+    const m = quadMap(q), mid = quadAt(m, 0.5, 0.5);
+    if (mode === 'keep') return keep;
+    if (mode !== 'nofax') return mid;
+    // the directions of the two sides end in the points U and V of the picture (at infinity: a direction): a right angle
+    // seen from the camera means (U - O)(V - O) + dist² = 0, a circle around their middle
+    const U = { x: m[0], y: m[3], w: m[6] }, V = { x: m[1], y: m[4], w: m[7] };
+    const A = U.w * V.w, lu = Math.hypot(U.x, U.y), lv = Math.hypot(V.x, V.y);
+    const B = { x: U.x * V.w + V.x * U.w, y: U.y * V.w + V.y * U.w }, D = U.x * V.x + U.y * V.y;
+    // A |O|² - B·O + D + A dist² = 0, O counted from the middle (numbers stay small)
+    const a = A, bx = B.x - 2 * A * mid.x, by = B.y - 2 * A * mid.y;
+    const c = A * (mid.x ** 2 + mid.y ** 2 + dist * dist) - B.x * mid.x - B.y * mid.y + D;
+    const bl = Math.hypot(bx, by);
+    if (Math.abs(c) < 1e-9 * lu * lv) return mid;
+    if (bl < 1e-12) return null;
+    // the nearest point is on the line from the middle along B: a s² - bl s + c = 0
+    const disc = bl * bl - 4 * a * c;
+    if (disc < 0) return null;
+    const s = 2 * c / (bl + Math.sqrt(disc));
+    return { x: mid.x + bx / bl * s, y: mid.y + by / bl * s };
+  }
+  // the tags that put a block of w x h (at 100 %) with alignment an on the quad; null: not possible
+  function perspSolve(q, o) {
+    if (!quadOk(q)) return null;
+    const m = quadMap(q);
+    if (!m) return null;
+    let org = perspOrg(q, o.mode, o.org, o.dist), mode = o.mode;
+    if (!org) { org = perspOrg(q, 'center'); mode = 'center'; }
+    const at = quadInv(m, org);
+    if (!at) return null;
+    const w0 = m[6] * at.u + m[7] * at.v + 1;
+    if (w0 <= 1e-6) return null;   // \org beyond the plane's horizon
+    const d = o.dist, v3 = (x, y, w) => [(x - w * org.x) / w0, (y - w * org.y) / w0, d * w / w0];
+    const u = v3(m[0], m[3], m[6]), v = v3(m[1], m[4], m[7]);
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], mul = (a, k) => a.map(x => x * k), sub = (a, b) => a.map((x, i) => x - b[i]);
+    const W = Math.sqrt(dot(u, u)), ex = mul(u, 1 / W), sh = dot(v, ex), ev = sub(v, mul(ex, sh)), H = Math.sqrt(dot(ev, ev));
+    if (!(W > 0) || !(H > 0)) return null;
+    const ey = mul(ev, 1 / H);
+    const frz = Math.atan2(-ex[1], ey[1]), cz = Math.cos(frz), sz = Math.sin(frz);
+    const gx = ex.map((x, i) => cz * x + sz * ey[i]), gy = ex.map((x, i) => -sz * x + cz * ey[i]);
+    const fry = Math.atan2(gx[2], gx[0]), frx = Math.atan2(gy[0] * Math.sin(fry) - gy[2] * Math.cos(fry), gy[1]);
+    const fscx = W / o.w * 100, fscy = H / o.h * 100, rows = o.rows || 1;
+    const col = (o.an - 1) % 3, row = Math.floor((o.an - 1) / 3);
+    // several rows: each sheared from its own top, so the block stands where the rows' middles are
+    const left = -at.u * W - at.v * sh + (rows > 1 ? sh / 2 - sh / rows / 2 : 0), top = -at.v * H;
+    return { org, mode, frx: frx / RAD, fry: fry / RAD, frz: frz / RAD, fscx, fscy, fax: sh / H * (fscy / fscx), dist: d,
+      pos: { x: org.x + left + W * col / 2, y: org.y + top + H * (2 - row) / 2 }, w: o.w, h: o.h, rows, an: o.an };
+  }
+  // ---------- a line's own perspective: read from its tags, and written back ----------
+  // the leading blocks as one, and the rest
+  function leadOf(line) {
+    const s = String(line || '').trim();
+    if (s[0] === '\\' && !/[{}]/.test(s)) return { lead: s, rest: '' };
+    let lead = '', i = 0, m;
+    while ((m = s.slice(i).match(/^\{(\\[^{}]*|)\}\s*/)) && (i + m[0].length === s.length || m[0].endsWith('}'))) { lead += m[1]; i += m[0].length; }
+    return { lead, rest: s.slice(i) };
+  }
+  // st: the style ({ size, font, bold, italic, scaleX, spacing }); info: the line's { an, marginL, marginR, marginV };
+  // view: { resX, resY, dist }; measure(text, font, size, bold, italic): a text's width
+  function perspRead(line, st, info, view, measure) {
+    const { lead, rest } = leadOf(line), own = ftNoTransforms(lead);
+    if (/\\move\(/.test(own)) return { error: 'Die Zeile hat eine Bewegung (\\move): Perspektive geht nur mit fester Position.' };
+    if ([...lead.matchAll(/\\t\((?:[^()]|\([^()]*\))*\)/g)].some(m => /\\(?:fr|fsc|fa[xy]|fs)/.test(m[0]))) return { error: 'Die Zeile hat \\t-Übergänge auf Drehung oder Größe.' };
+    if (/\{[^{}]*\\(?:fr[xyz\d-]|fsc|fa[xy]|org|pos|move|r)/.test(rest)) return { error: 'Drehung, Größe oder \\r mitten im Text: geht hier nicht (einen Verlauf zuerst entfernen).' };
+    const last = (re, d) => { const a = [...own.matchAll(re)]; return a.length ? Number(a[a.length - 1][1]) : d; };
+    const xy = re => { const m = own.match(re); return m ? { x: Number(m[1]), y: Number(m[2]) } : null; };
+    const t = { an: Number((own.match(/\\an(\d)/) || [])[1]) || info.an || 2, frx: last(/\\frx(-?[\d.]+)/g, 0), fry: last(/\\fry(-?[\d.]+)/g, 0),
+      frz: last(/\\frz?(-?[\d.]+)/g, 0), fscx: last(/\\fscx([\d.]+)/g, st.scaleX || 100), fscy: last(/\\fscy([\d.]+)/g, 100),
+      fax: last(/\\fax(-?[\d.]+)/g, 0), fay: last(/\\fay(-?[\d.]+)/g, 0), dist: view.dist, rows: 1 };
+    const p = last(/\\p(\d+)/g, 0);
+    if (p > 0) {
+      if (!/^\s*m[\smnl\d.-]*$/i.test(rest)) return { error: 'Nur gerade Zeichnungen (m, n, l) gehen hier.' };
+      const n = (rest.match(/-?[\d.]+/g) || []).map(Number), k = 2 ** (p - 1);
+      const xs = n.filter((v, i) => i % 2 === 0), ys = n.filter((v, i) => i % 2 === 1);
+      if (Math.min(...xs) !== 0 || Math.min(...ys) !== 0) return { error: 'Die Zeichnung beginnt nicht bei 0,0.' };
+      t.w = Math.max(...xs) / k; t.h = Math.max(...ys) / k;
+    } else {
+      const text = rest || String(info.body || '');
+      const s = { font: st.font, size: st.size || 20, bold: !!st.bold, italic: !!st.italic, sp: st.spacing || 0 };
+      const set = b => {
+        b = ftNoTransforms(b);
+        const g = re => { const a = [...b.matchAll(re)]; return a.length ? a[a.length - 1][1] : null; };
+        let v;
+        if ((v = g(/\\fn([^\\}]*)/g)) !== null) s.font = v.trim() || st.font;
+        if ((v = g(/\\fs(?![a-z])([\d.]+)/g)) !== null) s.size = Number(v) || st.size;
+        if ((v = g(/\\b(\d+)/g)) !== null) s.bold = v !== '0';
+        if ((v = g(/\\i(\d)/g)) !== null) s.italic = v !== '0';
+        if ((v = g(/\\fsp(-?[\d.]+)/g)) !== null) s.sp = Number(v);
+      };
+      set(lead);
+      const rows = [{ w: 0, h: 0 }];
+      for (const bit of text.split(/(\{[^{}]*\}|\\N)/)) {
+        if (!bit) continue;
+        if (bit === '\\N') { rows.push({ w: 0, h: 0 }); continue; }
+        if (bit[0] === '{') { set(bit); continue; }
+        const x = bit.replace(/\\h/g, '\u00a0').replace(/\\n/g, ' '), r = rows[rows.length - 1];
+        r.w += measure(x, s.font, s.size, s.bold, s.italic) + s.sp * [...x].length;
+        r.h = Math.max(r.h, s.size);
+      }
+      t.rows = rows.length;
+      t.w = Math.max(...rows.map(r => r.w));
+      t.h = rows.reduce((a, r) => a + (r.h || s.size / 2), 0);
+    }
+    if (!(t.w > 0) || !(t.h > 0) || !(t.fscx > 0) || !(t.fscy > 0)) return { error: 'Die Zeile hat keinen Text.' };
+    const col = (t.an - 1) % 3, row = Math.floor((t.an - 1) / 3);
+    const mg = (a, b) => (info[a] ? info[a] : st[a] || b);
+    t.pos = xy(/\\pos\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)/) || { x: col === 0 ? mg('marginL', 20) : col === 2 ? view.resX - mg('marginR', 20) : view.resX / 2,
+      y: row === 2 ? mg('marginV', 20) : row === 1 ? view.resY / 2 : view.resY - mg('marginV', 20) };
+    t.hasOrg = xy(/\\org\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)/);
+    t.org = t.hasOrg || t.pos;
+    return { t };
+  }
+  const PERSP_TAGS = /\\(?:fr[xyz]?-?[\d.]+|fsc[xy][\d.]+|fa[xy]-?[\d.]+|(?:org|pos)\([^)]*\))/g;
+  // the line with the tags of t (null: without rotation, shear, scale and \org)
+  function perspWrite(line, t) {
+    const { lead, rest } = leadOf(line);
+    const keep = t ? PERSP_TAGS : /\\(?:fr[xyz]?-?[\d.]+|fsc[xy][\d.]+|fa[xy]-?[\d.]+|org\([^)]*\))/g;
+    let out = '', i = 0, cut = -1;
+    for (const m of lead.matchAll(/\\t\((?:[^()]|\([^()]*\))*\)/g)) {
+      out += lead.slice(i, m.index).replace(keep, '');
+      if (cut < 0) cut = out.length;
+      out += m[0];
+      i = m.index + m[0].length;
+    }
+    out += lead.slice(i).replace(keep, '');
+    if (cut < 0) cut = out.length;
+    let add = '';
+    if (t) {
+      const n = num2, turned = ['frx', 'fry', 'frz'].some(k => n(t[k]) !== '0');
+      add = `\\pos(${n(t.pos.x)},${n(t.pos.y)})` + (turned && (n(t.org.x) !== n(t.pos.x) || n(t.org.y) !== n(t.pos.y)) ? `\\org(${n(t.org.x)},${n(t.org.y)})` : '') +
+        ['frz', 'frx', 'fry'].filter(k => n(t[k]) !== '0').map(k => '\\' + k + n(t[k])).join('') +
+        `\\fscx${n(t.fscx)}\\fscy${n(t.fscy)}` + (n(t.fax, 4) !== '0' ? `\\fax${n(t.fax, 4)}` : '');
+    }
+    out = out.slice(0, cut) + add + out.slice(cut);
+    return (out ? '{' + out + '}' : '') + rest;
+  }
+
+  const api = { gradientChars, ungradient, perspDist, perspQuad, quadMap, quadAt, quadInv, quadOk, perspOrg, perspSolve, perspRead, perspWrite, clipLines, keyMatch, upperLines, freeTextOf, freeRowsHtml, ooonaTextOf, trimEdgeHtml, freeSync, dashLines, unbreakLines, typoFree, assHighlight, autobreakWords, autobreakLines, shiftBreakLines, stutterLines, styleLook, runsOf, tagworks, twLetters, twAutoLetterDur, keyCombo, keyLabel, ooonaCombo, typingCombo, GRID_KEYS, gridKeyMap, normText, isAssText, eventLines, assDoc,
     shiftItems, rowsFor, typoAss, typoString, typoLines, endsIncomplete, ellipsisLines, longSingle, plainOf, encode, decode,
     STYLES, PLACEHOLDER, topDef, assColor, lineItalic, setLineItalic, isTop, SCREEN_LINES, splitAssColumn, joinAssColumn, assSetStyle, zoneAn, assPinAn };
   root.CRMakrosCore = api;

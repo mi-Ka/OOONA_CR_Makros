@@ -1,4 +1,4 @@
-# OOONA CR-Makros (Aegisub) – 0.9.12
+# OOONA CR-Makros (Aegisub) – 0.10.0
 
 Eigene Chrome-Erweiterung, die Aegisub-Makros in OOONA Transcribe (`crloc.ooonatools.tv`) ausführt. Sie läuft
 unabhängig von der Erweiterung „OOONA – Aegisub-style grid“ und ändert diese nicht; beide können gleichzeitig an sein.
@@ -197,6 +197,30 @@ Einstellungen bleiben gespeichert.
   im Dialog (mit der nötigen Dauer). Ohne Haken gilt der eingetragene Wert für alle Zeilen, wie im Original.
 - Korrigiert gegenüber dem Original: Alpha „custom“ endete auf den Start-Tags plus dem End-Alpha; ein Text mit Tags
   nicht am Anfang wurde leer; ein einzelner Buchstabe teilte durch null.
+
+### Verlauf pro Zeichen
+**Makros → Typeset → Verlauf: Setzen / Entfernen** (auch per Tastenkürzel). Farbe, Transparenz, Größe, Drehung,
+Rand, Blur … gleiten Buchstabe für Buchstabe von einem Tag-Block des Free text zum nächsten: aus
+`{\c&HFF0000&}Tex{\c&H0000FF&}t` bekommen „e“ und „x“ die Zwischenfarben.
+- Die Zeile braucht mindestens zwei Tag-Blöcke. Fehlt der Startwert, gilt der des Styles. Mehrere Blöcke
+  hintereinander gehen auch; Winkel nehmen den kurzen Weg.
+- Die eingefügten Blöcke beginnen mit `{*`. Nochmal „Setzen“ rechnet sie neu, „Entfernen“ nimmt nur sie heraus.
+- Wirkt auf die eigene Zeile aller ausgewählten Untertitel, nicht auf zusätzliche ASS-Zeilen. Ein Schritt für OOONAs
+  Undo. Braucht die Grid-Erweiterung.
+
+### Perspektive im Video
+Ein eigener Knopf unter den Video-Werkzeugen der Grid-Erweiterung (Player auf **ASS** gestellt), auch im Menü und per
+Tastenkürzel. Um den Untertitel liegt ein Viereck: eine Ecke ziehen verzerrt ihn, im Viereck ziehen verschiebt ihn. Das
+Bild zeigt das Ergebnis schon beim Ziehen; jedes Ziehen ist ein Schritt für OOONAs Undo.
+- **Umgebende Ebene:** ein größeres Viereck, z. B. für das ganze Schild. Seine Ecken geben die Perspektive vor, der
+  Text lässt sich darin verschieben und in der Größe ändern. **Schloss:** umgekehrt. **Raster:** Hilfslinien.
+- **Org:** wo `\org` liegt. „ohne Schrägung“ (Standard) kommt ohne `\fax` aus und ist bei mehreren Zeilen genau; geht
+  das bei einem Viereck nicht, nimmt das Werkzeug die Mitte. Außerdem „Mitte“ und „behalten“.
+- **Zurücksetzen** entfernt Drehung, Schrägung, Skalierung und `\org`.
+- Geschrieben werden `\pos \org \frz \frx \fry \fscx \fscy \fax`. Nicht möglich bei `\move`, bei `\t` auf Drehung oder
+  Größe, bei solchen Tags mitten im Text und bei Zeichnungen mit Kurven; der Grund steht dann im Player.
+- Wie stark `\frx` und `\fry` wirken, hängt von der Videohöhe ab. Hat das Video in OOONA eine andere Höhe als das beim
+  Encodieren, sieht die Perspektive dort etwas anders aus.
 
 ## Zeilen und Timing
 Alle ohne voreingestellte Taste (im Tastenkürzel-Fenster selbst vergeben), ein Schritt für OOONAs Undo.

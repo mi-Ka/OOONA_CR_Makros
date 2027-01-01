@@ -1,13 +1,13 @@
 {
- "version": "0.9.12",
- "ref": "v0.9.12",
+ "version": "0.10.0",
+ "ref": "v0.10.0",
  "files": {
-  "README.md": "8f0969ff8f7ebb260e9132674eb07e463a88181910e4a25d5adbd2fe9670cdb2",
+  "README.md": "f59fc4dcee4f807671497d28f157778ee72f917d80a0552422a2e18b8ea36a8e",
   "bridge.js": "92e95afb6dacb35989725a773cd818107fa0b670e992dec163218fe883edd035",
   "keep-prefs.js": "9e29acc18c4a3b8dec7773ebcf69b78edc312af98374ea56477942e56fdc2b1e",
-  "makros-core.js": "a56f2c5920bf0b9cd108fe3a0c32291e5b3c594f40818f2a6f2c2d8471463c77",
-  "makros.js": "0cfaa46d474ef9bc630b9bda10c99dc01b396dda5a769bae8ca6638cc16ae373",
-  "manifest.json": "c07f93fd50bfb26a4b69cf25a465b14a7bb91c46e8808854ec3d5188211b23a6",
+  "makros-core.js": "f735957f7634c2c34c9a8cda40abff7795c62e8babcb1c44c2d8b317aa97ab9f",
+  "makros.js": "3ee997615a0630cabe44311eebfb5cdacdf81406fc1ef830ef46199534a809f3",
+  "manifest.json": "a6f9ca1907a911ee43b7a68f87a182d94764a46097a4ae2c2c56fea3b0e49445",
   "update-config.js": "1d06e949faf51a881ffae2e3f5635ddc778abc91d5ec92da1789cae3c0f32181",
   "update-core.js": "d41614b0b057ba5a0e86d4db3c1caeb8b1239feceed868492a9dd8918af687b4",
   "update-worker.js": "4abd6966ba7f367d2c5b99373722855835665fd52c7521898915a9e44f1b547c",
@@ -18,5 +18,5 @@
   "icons/icon32.png": "3ade3d773f3a2e6276179c1624cbbadcec62ba60b36989ba2ab28027d3b16f08",
   "icons/icon48.png": "2dbd13f9eac65cf55efdc39d3099abc90570843aa0e91c43f07c590be4d78a2a"
  },
- "sig": "6jzKK+309zz58JcDZTVhonQF+svSNKVPmfebr0TeUPISQgLJ9zro+SExU6JypVbjH7ko5IrAN55rjvqJzhvqow=="
+ "sig": "cHz98BOz9m1cz26LN7Q5Q3JXiFfS34q8C0f00j3s2dc7uSMneojb6djSCB5eIhQkNVwX50rjXeKoy5rGZ77uMQ=="
 }

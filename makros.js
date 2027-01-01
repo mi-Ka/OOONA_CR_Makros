@@ -543,10 +543,14 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     aRun('shift:selFwd', 'später ▶', 'Die ausgewählten Untertitel 1 Bild später') + '</div>' +
     '<div class="row"><span class="rl">ab Auswahl</span>' + aRun('shift:restBack', '◀ früher', 'Die ausgewählten und alle folgenden Untertitel 1 Bild früher') +
     aRun('shift:restFwd', 'später ▶', 'Die ausgewählten und alle folgenden Untertitel 1 Bild später') + '</div>' +
+    '<div class="sec">Typeset</div>' +
+    '<div class="row"><span class="rl">Verlauf</span>' + aRun('type:gradient', 'Setzen', 'Verlauf pro Zeichen: Farbe, Drehung, Größe … gleiten Buchstabe für Buchstabe von einem Tag-Block des Free text zum nächsten') +
+    aRun('type:ungradient', 'Entfernen', 'Den Verlauf wieder herausnehmen; die eigenen Tags bleiben') + '</div>' +
+    '<div class="row">' + aRun('type:persp', 'Perspektive im Video', 'Den Untertitel im Player auf ein Viereck ziehen (nur in der ASS-Ansicht der Grid-Erweiterung)') + '</div>' +
+    '<button data-tw="1" title="\\t-Übergänge (Einblenden, Ausblenden, Buchstabe für Buchstabe); das Ergebnis kommt als Free text in die ASS-Spalte">Tagworks…</button>' +
     '<div class="sec">Fenster</div>' +
     '<button data-s="1" title="Den ausgewählten Untertiteln einen Style der CR-DE-Vorlage geben (Farbe, Position, Kursiv)">Set Styles…</button>' +
     '<button data-p="long" title="Einzeilige Untertitel mit vielen Zeichen auflisten (ändert das Projekt nicht)">Lange einzeilige Zeilen</button>' +
-    '<button data-tw="1" title="\\t-Übergänge (Einblenden, Ausblenden, Buchstabe für Buchstabe); das Ergebnis kommt als Free text in die ASS-Spalte">Tagworks…</button>' +
     '<div class="sec">Einstellungen</div>' +
     '<button data-keys="1" title="Makros, Styles und Kopieren / Einfügen auf eigene Tasten legen">Tastenkürzel…</button>' +
     `<label title="Das Tag-Feld der Grid-Erweiterung (Typeset) mehrzeilig und farbig: lange Zeilen umbrechen, bis zu einer Höhe mit Scrollbalken"><input type="checkbox" class="xfree"${prefs.extFree !== false ? ' checked' : ''}> Erweiterter Free text</label>`;
@@ -1330,6 +1334,337 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     else if (e.key === 'Enter' && e.target.tagName !== 'SELECT') { e.preventDefault(); if (!tw.querySelector('.ok').disabled) runTagworks(); }
   });
 
+  // ---------- gradient by character: on the line of each selected subtitle (Free text in the ASS column) ----------
+  const GRAD_STYLE = s => (s ? { c: s.c1, '3c': s.c3, '4c': s.c4, '2c': '&H0000FF&', alpha: '&H00&', '1a': '&H' + alphaOf(s.c1) + '&', '2a': '&H00&',
+    '3a': '&H' + alphaOf(s.c3) + '&', '4a': '&H' + alphaOf(s.c4) + '&', fscx: s.scaleX || 100, fscy: 100, fax: 0, fay: 0, frx: 0, fry: 0, frz: 0, fs: s.size, fsp: s.spacing || 0,
+    bord: s.bord, shad: s.shad, xbord: s.bord, ybord: s.bord, xshad: s.shad, yshad: s.shad, blur: 0, be: 0 } : null);
+  const alphaOf = c => { const x = String(c || '').replace(/[&H]/gi, ''); return x.length > 6 ? x.slice(-8, -6).padStart(2, '0') : '00'; };
+  function runGradient(remove) {
+    const r = twTargets();
+    if (r.error) return toast(r.error.replace('Tagworks', 'Der Verlauf'), true);
+    const core = gridCore(), c0 = table(), project = c0.props.project, key = assKeyOf(project);
+    const part = project.setIn(['subtitles', 'paragraphs'], project.getIn(['subtitles', 'paragraphs']).clear().push(...r.list.map(t => t.p)));
+    const built = core.buildAss(part, core.assTemplateText(), null, {});
+    const want = new Map(), why = [];
+    for (const t of r.list) {
+      if (!t.from) continue;
+      if (remove) {
+        const line = C.ungradient(t.from);
+        if (t.free && line !== t.from) want.set(t.index, { t, line }); else why.push('kein Verlauf vorhanden');
+        continue;
+      }
+      const inf = built.info && built.info.get(t.index), styles = built.styleMap;
+      const g = C.gradientChars(t.from, GRAD_STYLE((inf && styles.get(inf.styleName)) || {}), n => GRAD_STYLE(styles.get(n)));
+      if (g.error) why.push(g.error); else if (g.text !== t.from) want.set(t.index, { t, line: g.text }); else why.push('der Verlauf ist schon da');
+    }
+    if (!want.size) return toast((remove ? 'Nichts zu entfernen' : 'Kein Verlauf gesetzt') + (why.length ? `: ${why[0]}.` : '.') +
+      (!remove && why[0] === 'nur ein Tag-Block' ? ' Die Zeile braucht einen Start- und einen Zielwert, z. B. {\\c&HFF0000&}Tex{\\c&H0000FF&}t (im Free text).' : ''), true);
+    ensureWorkMode();
+    const now = new Date().toISOString();
+    const next = table().props.project.getIn(['subtitles', 'paragraphs']).map(p => {
+      const w = want.get(val(p, 'index'));
+      if (!w) return p;
+      const col = Object.assign({}, w.t.col, { main: w.line, fp: w.t.free && w.t.col.fp ? w.t.col.fp : fingerprint(val(p, 'lines')) });
+      return p.set('fields', val(p, 'fields').set(key, C.joinAssColumn(col))).set('lastUpdateTime', now);
+    });
+    const a = document.activeElement;
+    if (a && a !== document.body && !ui.contains(a)) a.blur();
+    table().props.fire('ACTIONS/SET_PARAGRAPHS', {}, undefined, { paragraphs: next });
+    toast(`Verlauf ${remove ? 'von' : 'auf'} ${want.size} Untertitel${want.size === 1 ? '' : 'n'} ${remove ? 'entfernt' : 'gesetzt'} (1× Undo).` +
+      (why.length ? ` ${why.length} übersprungen: ${why[0]}.` : ''));
+  }
+
+  // ---------- perspective on the video (Aegisub's "Rotate and shear subtitles to make them fit a given quad") ----------
+  // A tool of our own next to the grid's (its strip in the player, ASS mode). The line is the one in the grid's tag field
+  // (the subtitle's own, or the extra line chosen there): a drag types into that field, so the grid draws the picture
+  // while dragging and writes the line when the field is left (one Undo per drag).
+  const PX = { on: false, index: null, line: null, q: null, t: null, outer: null, box: null, drag: null, error: '', note: '', key: '', btn: null, bar: null, svg: null, raf: 0, sent: 0, kept: new Map() };
+  const PX_ICON = d => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const PX_CSS = `#crx-pbar{position:absolute;left:36px;z-index:8;display:flex;gap:2px;align-items:center;padding:2px;background:rgba(20,24,27,.85);border:1px solid #3a3f44;border-radius:4px;
+font:11px "Segoe UI",Tahoma,sans-serif;color:#e8c64a;max-width:calc(100% - 44px)}
+#crx-pbar button{min-width:26px;height:26px;padding:0 5px;display:flex;align-items:center;justify-content:center;gap:4px;background:#2b3035;color:#d8d8d8;border:1px solid #4a5056;border-radius:3px;cursor:pointer;font:inherit;white-space:nowrap}
+#crx-pbar button:hover{border-color:#3ec1d3}#crx-pbar button.on{background:#13616b;border-color:#3ec1d3;color:#fff}#crx-pbar button:disabled{opacity:.4;cursor:default}
+#crx-pbar span{padding:0 4px;text-shadow:0 1px 2px #000}#crx-pbar span:empty{display:none}
+#crx-psvg{position:absolute;z-index:6;overflow:visible;pointer-events:none}
+#cr-ts-strip button.crx-on{background:#13616b!important;border-color:#3ec1d3!important;color:#fff!important}`;
+  const PX_MODES = { nofax: ['Org: ohne Schrägung', '\\org so, dass keine Schrägung (\\fax) nötig ist: am genauesten, auch bei mehreren Zeilen. Geht das nicht, die Mitte'],
+    center: ['Org: Mitte', '\\org in der Mitte des Vierecks'], keep: ['Org: behalten', '\\org bleibt, wo er ist'] };
+  const pxPrefs = () => Object.assign({ outer: false, lock: false, grid: false, mode: 'nofax' }, prefs.persp);
+  function pxDoc() {
+    if (document.querySelector('#cr-ts-strip')) return document;
+    const w = window.documentPictureInPicture && window.documentPictureInPicture.window;
+    return w && !w.closed && w.document.querySelector('#cr-ts-strip') ? w.document : null;
+  }
+  const pxField = () => document.querySelector('#cr-quick .tsrow input.tstags');
+  const pxReady = () => !!(document.body.classList.contains('cr-ts-on') && gridCore() && pxDoc() && pxField());
+  const pxMeasure = (() => {
+    const ctx = document.createElement('canvas').getContext('2d'), em = new Map();
+    return (text, font, size, bold, italic) => {
+      // (the browser knows the family, not "Arial Bold"; a font this PC lacks is drawn as Arial, as the grid does)
+      const nm = String(font || 'Arial').replace(/"/g, '').match(/^(.+?)((?: (?:Bold|Italic))*)$/i);
+      const css = `${italic || /italic/i.test(nm[2]) ? 'italic ' : ''}${bold || /bold/i.test(nm[2]) ? 'bold ' : ''}`, fam = `"${nm[1]}", Arial`, k = css + fam;
+      ctx.font = `${css}100px ${fam}`;
+      if (!em.has(k)) { const m = ctx.measureText('Hg'), r = (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) / 100; em.set(k, r > 0.5 && r < 3 ? r : 1); }
+      return ctx.measureText(text).width / 100 * size / em.get(k);
+    };
+  })();
+  // the picture in the player (letterboxed), in the page's pixels
+  function pxPicture(doc) {
+    const v = doc.querySelector('.video-js video') || doc.querySelector('video');
+    const r = v && v.getBoundingClientRect();
+    if (!r || !r.width || !r.height) return null;
+    const ar = v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9;
+    let w = r.width, hh = r.height;
+    if (w / hh > ar) w = hh * ar; else hh = w / ar;
+    return { v, x: r.left + (r.width - w) / 2, y: r.top + (r.height - hh) / 2, w, h: hh };
+  }
+  // the line in the field -> its tags and its quad (the one just dragged as long as the line is the one it gave)
+  function pxRead(pic) {
+    const c = table(), core = gridCore(), f = pxField();
+    if (!c || !core || !f) return;
+    const index = c.props.currentParagraphIndex, project = c.props.project, line = f.value.trim();
+    const p = arr(project.getIn(['subtitles', 'paragraphs'])).find(x => val(x, 'index') === index);
+    const sig = [line, pic.v.videoHeight].join('|');
+    if (PX.sig === sig && PX.p === p) return;
+    PX.p = p; PX.sig = sig;
+    if (PX.line === line && PX.q) return;
+    PX.error = ''; PX.q = PX.t = null; PX.line = line;
+    if (!p) { PX.error = 'Kein Untertitel ausgewählt.'; return; }
+    const part = project.setIn(['subtitles', 'paragraphs'], project.getIn(['subtitles', 'paragraphs']).clear().push(p));
+    const b = core.buildAss(part, core.assTemplateText(), null, {}), col = C.splitAssColumn(String(val(val(p, 'fields'), assKeyOf(project)) || ''));
+    let inf = (b.info && b.info.get(index)) || {};
+    const k = line === String(col.main || '').trim() ? -1 : col.extras.findIndex(x => x.text.trim() === line);
+    if (k >= 0 && inf.extras && inf.extras[k]) inf = inf.extras[k];
+    PX.view = { resX: b.resX || 640, resY: b.resY || 360, dist: C.perspDist(b.resY || 360, pic.v.videoHeight) };
+    const r = C.perspRead(line, b.styleMap.get(inf.styleName) || {}, inf, PX.view, pxMeasure);
+    if (r.error) { PX.error = r.error; return; }
+    PX.t = r.t;
+    PX.q = C.perspQuad(r.t);
+    if (!C.quadOk(PX.q)) { PX.error = 'Die Zeile ist so gedreht, dass kein Viereck mehr bleibt: erst zurücksetzen.'; PX.q = null; return; }
+    pxOuter();
+  }
+  // the surrounding plane: the one the line had, else the line with a margin that stays in front of the horizon
+  function pxOuter() {
+    PX.outer = null;
+    if (!PX.q || !pxPrefs().outer) return;
+    const m = C.quadMap(PX.q);
+    if (!PX.box) {
+      // (inside the picture when it can be, so that its corners can be reached)
+      const inPic = z => z.x > 4 && z.y > 4 && z.x < PX.view.resX - 4 && z.y < PX.view.resY - 4;
+      for (const inside of [true, false]) {
+        for (let e = 0.35; !PX.box && e > 0.01; e /= 1.6) {
+          const q = [[-e, -e], [1 + e, -e], [1 + e, 1 + e], [-e, 1 + e]].map(([u, v]) => C.quadAt(m, u, v));
+          if (q.every(z => z.w > 0.3 * pxNear(m) && (!inside || inPic(z))) && C.quadOk(q)) { const s = 1 + 2 * e; PX.box = [e / s, e / s, (1 + e) / s, (1 + e) / s]; }
+        }
+      }
+    }
+    PX.outer = PX.box && pxAround(PX.q, PX.box);
+  }
+  // the plane whose part `box` is the quad q; null: it would go past the horizon
+  function pxAround(q, b) {
+    const m = C.quadMap(q), W = b[2] - b[0], H = b[3] - b[1];
+    const o = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => C.quadAt(m, (u - b[0]) / W, (v - b[1]) / H));
+    return o.every(z => z.w > 0.05 * pxNear(m)) && C.quadOk(o) ? o : null;
+  }
+  // how near to the horizon the quad itself comes (its corners' smallest w)
+  const pxNear = m => Math.min(1, 1 + m[6], 1 + m[7], 1 + m[6] + m[7]);
+  const pxPart = (outer, b) => { const m = C.quadMap(outer); return [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([u, v]) => C.quadAt(m, u, v)); };
+  function pxSolve(q) {
+    const mode = pxPrefs().mode, t = PX.t;
+    let s = C.perspSolve(q, Object.assign({}, t, { mode, org: PX.keepOrg || t.org }));
+    // \org far off the picture: its rounding would show
+    if (s && mode === 'nofax' && Math.hypot(s.org.x - PX.view.resX / 2, s.org.y - PX.view.resY / 2) > 5 * PX.view.resX) s = C.perspSolve(q, Object.assign({}, t, { mode: 'center' }));
+    return s && s.fscx < 5000 && s.fscy < 5000 && s.fscx > 0.5 && s.fscy > 0.5 ? s : null;
+  }
+  // types the quad's tags into the grid's field; done: written
+  function pxPut(q, done) {
+    const s = pxSolve(q), f = pxField();
+    if (!s || !f) return false;
+    const line = C.perspWrite(PX.line, s);
+    PX.q = q; PX.line = line; PX.t = s; PX.sig = ''; PX.p = null;
+    PX.note = s.rows > 1 && Math.abs(s.fax) > 0.01 ? 'Mehrere Zeilen mit Schrägung: jede Zeile wird für sich geschrägt, der Rand stimmt nicht genau.' : '';
+    pxSend(line, done);
+    return true;
+  }
+  function pxSend(line, done) {
+    const f = pxField();
+    f.value = line;
+    f.dispatchEvent(new Event('input'));
+    PX.sent = performance.now();
+    if (done) f.dispatchEvent(new FocusEvent('blur'));
+  }
+  const pxCopy = q => q.map(p => ({ x: p.x, y: p.y }));
+  // a corner (which: 'in' / 'out', k) or the whole ('in' / 'out', -1) moved to where the mouse is
+  function pxMove(d, pt) {
+    const o = pxPrefs(), dx = pt.x - d.from.x, dy = pt.y - d.from.y;
+    const shift = (q, k) => pxCopy(q).map((p, i) => (k < 0 || i === k ? { x: p.x + dx, y: p.y + dy } : p));
+    if (d.k < 0) {
+      if (!pxPut(shift(d.q, -1))) return;
+      if (d.outer) PX.outer = shift(d.outer, -1);
+      return;
+    }
+    // with the plane shown: its corners (or, locked, the text's) give the perspective, the other quad's only the place and
+    // size within it
+    const free = !d.outer || (d.which === 'out') !== o.lock;
+    if (free) {
+      const q = shift(d.which === 'out' ? d.outer : d.q, d.k);
+      if (!C.quadOk(q)) return;
+      if (d.which === 'out') { if (pxPut(pxPart(q, d.box))) PX.outer = q; return; }
+      const around = d.outer && pxAround(q, d.box);
+      if (d.outer && !around) return;
+      if (pxPut(q)) PX.outer = around || null;
+      return;
+    }
+    const ref = d.which === 'out' ? d.q : d.outer, m = C.quadMap(ref), at = C.quadInv(m, { x: d.start[d.k].x + dx, y: d.start[d.k].y + dy });
+    if (!at || !(C.quadAt(m, at.u, at.v).w > 0.05 * pxNear(m))) return;
+    const left = d.k === 0 || d.k === 3, top = d.k < 2;
+    const b = d.which === 'out' ? [-d.box[0] / (d.box[2] - d.box[0]), -d.box[1] / (d.box[3] - d.box[1]), (1 - d.box[0]) / (d.box[2] - d.box[0]), (1 - d.box[1]) / (d.box[3] - d.box[1])] : d.box.slice();
+    b[left ? 0 : 2] = at.u; b[top ? 1 : 3] = at.v;
+    if (b[2] - b[0] < 0.01 || b[3] - b[1] < 0.01) return;
+    const q = pxPart(ref, b);
+    if (!C.quadOk(q)) return;
+    if (d.which === 'in') { if (pxPut(q)) PX.box = b; return; }
+    const W = b[2] - b[0], H = b[3] - b[1];
+    PX.outer = q;
+    PX.box = [-b[0] / W, -b[1] / H, (1 - b[0]) / W, (1 - b[1]) / H];
+  }
+  function pxDraw(pic) {
+    const o = pxPrefs(), S = p => `${(p.x / PX.view.resX * pic.w).toFixed(1)},${(p.y / PX.view.resY * pic.h).toFixed(1)}`;
+    let s = '';
+    const line = (a, b, css) => `<path d="M${S(a)}L${S(b)}" ${css}/>`;
+    if (PX.q && o.grid) {
+      const ref = PX.outer || PX.q, m = C.quadMap(ref), n = 8, css = 'stroke="#3ec1d3" stroke-opacity=".55" stroke-width="1"';
+      for (let i = 1; i < n; i++) s += line(C.quadAt(m, i / n, 0), C.quadAt(m, i / n, 1), css) + line(C.quadAt(m, 0, i / n), C.quadAt(m, 1, i / n), css);
+    }
+    const quad = (q, which, color, dash) => {
+      const d = `M${q.map(S).join('L')}Z`;
+      s += `<path d="${d}" fill="none" stroke="#000" stroke-width="3.5" stroke-opacity=".6"/>` +
+        `<path d="${d}" fill="#fff" fill-opacity="0" stroke="${color}" stroke-width="1.5"${dash ? ' stroke-dasharray="6 4"' : ''} data-w="${which}" data-k="-1" style="pointer-events:all;cursor:move"/>`;
+    };
+    const dots = (q, which, color) => q.forEach((p, k) => {
+      const [x, y] = S(p).split(',');
+      s += `<circle cx="${x}" cy="${y}" r="11" fill="#fff" fill-opacity="0" data-w="${which}" data-k="${k}" style="pointer-events:all;cursor:grab"/>` +
+        `<circle cx="${x}" cy="${y}" r="5" fill="${color}" stroke="#000"/>`;
+    });
+    if (PX.outer) quad(PX.outer, 'out', '#ff5050', true);
+    if (PX.q) quad(PX.q, 'in', '#ffd75e', false);
+    if (PX.outer) dots(PX.outer, 'out', '#ff5050');
+    if (PX.q) dots(PX.q, 'in', '#ffd75e');
+    PX.svg.innerHTML = s;
+  }
+  function pxFrame() {
+    if (!PX.on) return;
+    PX.raf = requestAnimationFrame(pxFrame);
+    const doc = pxReady() && pxDoc(), strip = doc && doc.querySelector('#cr-ts-strip'), c = table();
+    const other = strip && strip.querySelector('button.on[data-tool]:not([data-tool="std"])');
+    // a tool is for the subtitle it was picked on, as the grid's own
+    if (!strip || !c || other || c.props.currentParagraphIndex !== PX.index) return pxStop();
+    const pic = pxPicture(doc);
+    if (!pic) return;
+    if (PX.drag) { if (performance.now() - PX.sent > 400 && PX.drag.moved) pxSend(PX.line, false); }   // held still: the grid would write
+    else if (doc.activeElement !== pxField()) pxRead(pic); else if (PX.line !== pxField().value.trim()) pxRead(pic);
+    const host = pic.v.parentElement;
+    if (PX.svg.parentNode !== host) { host.append(PX.svg, PX.bar); }
+    const key = [JSON.stringify([PX.q, PX.outer, pxPrefs()]), PX.error, PX.note, pic.x, pic.y, pic.w, pic.h, pic.v.videoHeight].join('|');
+    if (key === PX.key) return;
+    PX.key = key;
+    const hr = host.getBoundingClientRect();
+    Object.assign(PX.svg.style, { left: pic.x - hr.left + 'px', top: pic.y - hr.top + 'px', width: pic.w + 'px', height: pic.h + 'px' });
+    PX.bar.style.top = strip.offsetTop + PX.btn.offsetTop + 'px';
+    pxDraw(pic);
+    const o = pxPrefs(), b = k => PX.bar.querySelector(`[data-p="${k}"]`);
+    b('outer').classList.toggle('on', o.outer);
+    b('lock').classList.toggle('on', o.lock); b('lock').disabled = !o.outer;
+    b('grid').classList.toggle('on', o.grid);
+    b('mode').textContent = PX_MODES[o.mode][0]; b('mode').title = PX_MODES[o.mode][1] + '. Klick: nächste Art';
+    PX.bar.querySelector('span').textContent = PX.error || PX.note;
+  }
+  function pxStart() {
+    if (!pxReady()) return toast('Perspektive: erst im Player auf ASS umschalten (Grid-Erweiterung, Knopf OOONA | ASS).', true);
+    const c = table();
+    if (!c || c.props.currentParagraphIndex == null) return toast('Kein Untertitel ausgewählt.', true);
+    const doc = pxDoc(), std = doc.querySelector('#cr-ts-strip [data-tool="std"]');
+    pxButton();
+    if (std) std.click();   // the grid's own handles off
+    if (!PX.svg || PX.svg.ownerDocument !== doc) pxBuild(doc);
+    Object.assign(PX, { on: true, index: c.props.currentParagraphIndex, q: null, line: null, box: null, outer: null, sig: '', p: null, key: '', error: '', note: '', drag: null, keepOrg: null });
+    PX.btn.classList.add('crx-on');
+    cancelAnimationFrame(PX.raf);
+    PX.raf = requestAnimationFrame(pxFrame);
+  }
+  function pxStop() {
+    if (PX.drag && PX.drag.moved && pxField()) pxSend(PX.line, true);
+    PX.on = false; PX.drag = null;
+    cancelAnimationFrame(PX.raf);
+    if (PX.svg) { PX.svg.remove(); PX.bar.remove(); }
+    if (PX.btn) PX.btn.classList.remove('crx-on');
+  }
+  const pxToggle = () => (PX.on ? pxStop() : pxStart());
+  function pxBuild(doc) {
+    PX.svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    PX.svg.id = 'crx-psvg';
+    PX.bar = doc.createElement('div');
+    PX.bar.id = 'crx-pbar';
+    PX.bar.innerHTML = `<button data-p="outer" title="Umgebende Ebene zeigen: ein größeres Viereck um den Text, z. B. das ganze Schild. Seine Ecken geben die Perspektive vor, der Text lässt sich darin verschieben">${PX_ICON('<path d="M2 4l12-2v12L2 12z" stroke-dasharray="2 2"/><path d="M5 6.300l6-1v5.200l-6-.8z"/>')}</button>` +
+      `<button data-p="lock" title="Umgekehrt: Die Ecken des Textes geben die Perspektive vor, die Ebene lässt sich nur darin vergrößern">${PX_ICON('<rect x="4" y="7.500" width="8" height="6"/><path d="M5.500 7.500V5a2.500 2.500 0 015 0v2.500"/>')}</button>` +
+      `<button data-p="grid" title="Raster in der Ebene zeigen">${PX_ICON('<path d="M2 5.500h12M2 10.500h12M5.500 2v12M10.500 2v12"/>')}</button>` +
+      '<button data-p="mode"></button><button data-p="reset" title="Drehung, Schrägung und Skalierung entfernen">Zurücksetzen</button><span></span>';
+    for (const el of [PX.svg, PX.bar]) for (const ev of ['mousedown', 'click', 'dblclick']) el.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'mousedown') e.preventDefault(); });
+    PX.bar.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b || b.disabled) return;
+      const k = b.dataset.p, o = pxPrefs();
+      if (k === 'reset') {
+        if (PX.line !== null && PX.line !== C.perspWrite(PX.line, null)) { const line = C.perspWrite(PX.line, null); PX.line = null; PX.q = null; PX.box = null; PX.keepOrg = null; PX.note = ''; pxSend(line, true); }
+        return;
+      }
+      if (k === 'mode') o.mode = { nofax: 'center', center: 'keep', keep: 'nofax' }[o.mode]; else o[k] = !o[k];
+      prefs.persp = o;
+      savePrefs();
+      if (k === 'outer') { PX.box = null; pxOuter(); }
+      if (k === 'mode') { PX.keepOrg = PX.t && PX.t.org; if (PX.q && PX.t && ['frx', 'fry', 'fax'].some(x => Math.abs(PX.t[x]) > 0.001)) pxPut(PX.q, true); }
+    });
+    const point = e => { const pic = pxPicture(PX.svg.ownerDocument); return { x: (e.clientX - pic.x) / pic.w * PX.view.resX, y: (e.clientY - pic.y) / pic.h * PX.view.resY }; };
+    PX.svg.addEventListener('pointerdown', e => {
+      const el = e.target.closest('[data-w]');
+      if (!el || e.button !== 0 || !PX.q) return;
+      e.preventDefault(); e.stopPropagation();
+      const a = document.activeElement;
+      if (a && a !== document.body) a.blur();
+      ensureWorkMode();
+      const which = el.dataset.w, k = Number(el.dataset.k);
+      PX.svg.setPointerCapture(e.pointerId);
+      PX.keepOrg = PX.t.org;
+      PX.drag = { which, k, from: point(e), q: pxCopy(PX.q), outer: PX.outer && pxCopy(PX.outer), box: PX.box && PX.box.slice(), start: pxCopy(which === 'out' ? PX.outer : PX.q), moved: false };
+    });
+    PX.svg.addEventListener('pointermove', e => {
+      const d = PX.drag;
+      if (!d) return;
+      const pt = point(e);
+      if (!d.moved && Math.hypot(pt.x - d.from.x, pt.y - d.from.y) < 0.5) return;
+      d.moved = true;
+      pxMove(d, pt);
+    });
+    const up = () => { const d = PX.drag; PX.drag = null; if (d && d.moved && pxField()) pxSend(PX.line, true); };
+    PX.svg.addEventListener('pointerup', up);
+    PX.svg.addEventListener('pointercancel', up);
+  }
+  // our button under the grid's tools; the grid may build its player again
+  function pxButton() {
+    const doc = pxDoc(), strip = doc && doc.querySelector('#cr-ts-strip');
+    if (!strip || (PX.btn && PX.btn.parentNode === strip)) return;
+    if (PX.btn) PX.btn.remove();
+    if (!doc.getElementById('crx-pcss')) { const st = doc.createElement('style'); st.id = 'crx-pcss'; st.textContent = PX_CSS; doc.head.append(st); }
+    PX.btn = doc.createElement('button');
+    PX.btn.type = 'button';
+    PX.btn.title = 'Perspektive (CR-Makros): den Untertitel drehen und verzerren, bis er auf ein Viereck im Bild passt';
+    PX.btn.innerHTML = PX_ICON('<path d="M4 3l8 1.500L14 13 2 12z"/><path d="M4 3h.01M12 4.500h.01M14 13h.01M2 12h.01" stroke-width="3"/>');
+    PX.btn.addEventListener('click', e => { e.stopPropagation(); pxToggle(); });
+    strip.append(PX.btn);
+    if (PX.on) PX.btn.classList.add('crx-on');
+  }
+  setInterval(() => { try { pxButton(); } catch (e) { /* */ } }, 1000);
+
   function macroAction(id) {
     const m = MACROS.find(x => x.id === id);
     return { id: 'macro:' + m.id, label: m.name + (m.direct ? '' : '…'), keys: [], run: () => (m.direct ? runDirect(m) : openDialog(m)) };
@@ -1473,6 +1808,9 @@ Strg+V nur, wenn ASS-Zeilen in der Zwischenablage sind.</div>
     ...C.STYLES.map(st => ({ id: 'style:' + st.name, label: st.name, keys: [], run: () => { const r = applyStyle(st); toast(r.msg, r.bad); } })),
     { sec: 'Typeset und Fenster' },
     { id: 'macro:tagworks', label: 'Tagworks…', keys: [], run: openTagworks },
+    { id: 'type:gradient', label: 'Verlauf pro Zeichen setzen', keys: [], run: () => runGradient(false) },
+    { id: 'type:ungradient', label: 'Verlauf pro Zeichen entfernen', keys: [], run: () => runGradient(true) },
+    { id: 'type:persp', label: 'Perspektive im Video ein / aus', keys: [], run: pxToggle },
     { id: 'panel:styles', label: 'Set Styles öffnen / schließen', keys: [], run: () => (sty.classList.contains('on') ? sty.classList.remove('on') : openStyles()) },
     { id: 'panel:long', label: 'Lange einzeilige Zeilen öffnen / schließen', keys: [], run: () => (chk.classList.contains('on') ? closeCheck() : openCheck()) },
     { id: 'panel:keys', label: 'Tastenkürzel öffnen / schließen', keys: [], run: () => (keysEl.classList.contains('on') ? keysEl.classList.remove('on') : openKeys()) },
